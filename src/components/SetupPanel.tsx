@@ -1,0 +1,483 @@
+'use client';
+
+import React, { useId, useRef, useState } from 'react';
+import {
+  FileSpreadsheet,
+  BookOpen,
+  Users,
+  Sliders,
+  Play,
+  CheckCircle2,
+  AlertCircle,
+  X,
+} from 'lucide-react';
+import {
+  CalibrationPresetKey,
+  DepokRosterEntry,
+  EngineOptions,
+  MaterialRecord,
+  PRESET_KESIAPAN,
+  PRESET_LOKAL,
+  PRESET_PROYEKSI_A,
+  ParsedRawDataset,
+  SUBTEST_ORDER,
+} from '@/lib/constants';
+import {
+  buildDefaultManualRanges,
+  parseDepokRosterFile,
+  parseDepokRosterText,
+  parseMaterialFile,
+  parseRawResponseFile,
+} from '@/lib/parsers';
+
+type MaterialMap = Map<string, MaterialRecord>;
+
+interface SetupPanelProps {
+  rawData: ParsedRawDataset | null;
+  materialMap: MaterialMap;
+  depokRoster: DepokRosterEntry[];
+  options: EngineOptions;
+  isCalculating: boolean;
+  onRawLoaded: (data: ParsedRawDataset) => void;
+  onMaterialLoaded: (map: MaterialMap, fileName: string) => void;
+  onRosterLoaded: (roster: DepokRosterEntry[]) => void;
+  onOptionsChange: (opts: EngineOptions) => void;
+  onRunCalculation: () => void;
+  onNotify: (type: 'error' | 'info', msg: string) => void;
+}
+
+export default function SetupPanel({
+  rawData,
+  materialMap,
+  depokRoster,
+  options,
+  isCalculating,
+  onRawLoaded,
+  onMaterialLoaded,
+  onRosterLoaded,
+  onOptionsChange,
+  onRunCalculation,
+  onNotify,
+}: SetupPanelProps) {
+  const [materialFileName, setMaterialFileName] = useState<string>('');
+  const [rosterPaste, setRosterPaste] = useState<string>('');
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const dialogTitleId = useId();
+  const pkgInputId = useId();
+  const essayInputId = useId();
+
+  const openSettingsModal = () => {
+    dialogRef.current?.showModal();
+  };
+
+  const closeSettingsModal = () => {
+    dialogRef.current?.close();
+  };
+
+  // Fallback light-dismiss klik backdrop untuk browser yang belum mendukung closedby="any"
+  const handleBackdropClick = (e: React.MouseEvent<HTMLDialogElement>) => {
+    if (e.target === dialogRef.current) {
+      closeSettingsModal();
+    }
+  };
+
+  const handleRawUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = await parseRawResponseFile(file);
+      onRawLoaded(parsed);
+      onOptionsChange({
+        ...options,
+        packageTitle: file.name.replace(/\.[^.]+$/, ''),
+        manualRanges: buildDefaultManualRanges(parsed.items.length),
+      });
+      onNotify('info', `Berhasil memuat ${parsed.students.length} siswa & ${parsed.items.length} soal.`);
+    } catch (err) {
+      onNotify('error', err instanceof Error ? err.message : 'Gagal membaca file raw pengerjaan.');
+    }
+  };
+
+  const handleMaterialUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const map = await parseMaterialFile(file);
+      setMaterialFileName(file.name);
+      onMaterialLoaded(map, file.name);
+      onNotify('info', `Berhasil memetakan ${map.size} ID soal dari Sebaran Materi.`);
+    } catch (err) {
+      onNotify('error', err instanceof Error ? err.message : 'Gagal membaca file Sebaran Materi.');
+    }
+  };
+
+  const handleRosterFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const list = await parseDepokRosterFile(file);
+      onRosterLoaded(list);
+      onNotify('info', `Daftar Depok terbaca: ${list.length} siswa.`);
+    } catch (err) {
+      onNotify('error', err instanceof Error ? err.message : 'Gagal membaca file daftar Depok.');
+    }
+  };
+
+  const handleRosterPasteApply = () => {
+    const list = parseDepokRosterText(rosterPaste);
+    onRosterLoaded(list);
+    if (list.length > 0) {
+      onNotify('info', `Berhasil memuat ${list.length} siswa Depok dari teks paste.`);
+    } else {
+      onNotify('error', 'Format teks kosong. Tempel 2–3 kolom: Nama [Tab] Akun [Tab] Kelas.');
+    }
+  };
+
+  const handlePresetChange = (preset: CalibrationPresetKey) => {
+    const nextCal =
+      preset === 'kesiapan'
+        ? { ...PRESET_KESIAPAN }
+        : preset === 'proyeksi_a'
+        ? { ...PRESET_PROYEKSI_A }
+        : preset === 'lokal'
+        ? { ...PRESET_LOKAL }
+        : { ...options.calibration };
+    onOptionsChange({ ...options, preset, calibration: nextCal });
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* 3 Kartu Input Data (Solid Paper, Borderless Lift) */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        {/* 1. File Raw Pengerjaan */}
+        <div className="paper-card p-5 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-9 h-9 rounded-xl bg-[#EDF3FC] text-[#3D6AB8] flex items-center justify-center">
+                <FileSpreadsheet className="w-5 h-5" fill="#C5D9F5" />
+              </div>
+              <div>
+                <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B]">Langkah 01</p>
+                <h2 className="font-editorial text-[15.5px] font-bold text-[#1F2937] leading-snug">
+                  File Raw Pengerjaan
+                </h2>
+              </div>
+            </div>
+            <label className="flex flex-col items-center justify-center rounded-xl p-4 cursor-pointer transition bg-[#F1F5F9] hover:bg-[#EDF3FC] text-center">
+              <span className="text-[12.5px] font-semibold text-[#3D6AB8]">Pilih File Excel / CSV (1-0)</span>
+              <span className="text-[11.5px] text-[#64748B] mt-1">
+                {rawData ? rawData.fileName : 'Contoh: UTBK - TORIN 1.xlsx'}
+              </span>
+              <input type="file" accept=".xlsx,.xls,.csv" onChange={handleRawUpload} className="sr-only" />
+            </label>
+          </div>
+          {rawData && (
+            <div className="mt-3 flex items-center gap-2 text-[12px] font-medium text-[#1D633B] bg-[#E9F5EE] px-3 py-2 rounded-xl">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>
+                {rawData.students.length} siswa · {rawData.items.length} soal terbaca
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* 2. File Sebaran Materi */}
+        <div className="paper-card p-5 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-9 h-9 rounded-xl bg-[#E9F5EE] text-[#1D633B] flex items-center justify-center">
+                <BookOpen className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B]">Langkah 02</p>
+                <h2 className="font-editorial text-[15.5px] font-bold text-[#1F2937] leading-snug">
+                  Sebaran Materi
+                </h2>
+              </div>
+            </div>
+            <label className="flex flex-col items-center justify-center rounded-xl p-4 cursor-pointer transition bg-[#F1F5F9] hover:bg-[#E9F5EE] text-center">
+              <span className="text-[12.5px] font-semibold text-[#1D633B]">Pilih File Sebaran Materi</span>
+              <span className="text-[11.5px] text-[#64748B] mt-1">
+                {materialFileName || 'Auto-map ID, Subtes, Essay & Materi'}
+              </span>
+              <input type="file" accept=".xlsx,.xls,.csv" onChange={handleMaterialUpload} className="sr-only" />
+            </label>
+          </div>
+          {materialMap.size > 0 ? (
+            <div className="mt-3 flex items-center gap-2 text-[12px] font-medium text-[#1D633B] bg-[#E9F5EE] px-3 py-2 rounded-xl">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{materialMap.size} ID soal terpetakan otomatis</span>
+            </div>
+          ) : (
+            <div className="mt-3 flex items-center gap-2 text-[12px] text-[#475569] bg-[#F1F5F9] px-3 py-2 rounded-xl">
+              <AlertCircle className="w-4 h-4 shrink-0 text-[#64748B]" />
+              <span>Opsional: tanpa file, pakai rentang manual</span>
+            </div>
+          )}
+        </div>
+
+        {/* 3. Daftar Siswa Depok */}
+        <div className="paper-card p-5 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-9 h-9 rounded-xl bg-[#FDF7E7] text-[#8C5E0B] flex items-center justify-center">
+                <Users className="w-5 h-5" fill="#F6CF79" />
+              </div>
+              <div>
+                <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B]">Langkah 03</p>
+                <h2 className="font-editorial text-[15.5px] font-bold text-[#1F2937] leading-snug">
+                  Daftar Siswa Depok
+                </h2>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <label className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#8C5E0B] bg-[#FDF7E7] hover:bg-[#FAECBE] px-3 py-1.5 rounded-xl cursor-pointer transition">
+                <span>Upload Excel / CSV Depok</span>
+                <input type="file" accept=".xlsx,.xls,.csv" onChange={handleRosterFile} className="sr-only" />
+              </label>
+              <textarea
+                rows={2}
+                value={rosterPaste}
+                onChange={(e) => setRosterPaste(e.target.value)}
+                placeholder={'Atau paste dari Sheets:\nNama Siswa [Tab] Akun [Tab] Kelas'}
+                className="w-full text-[12.5px] text-[#1F2937] placeholder:text-[#64748B] rounded-xl px-3 py-2 bg-[#F1F5F9] focus:bg-[#FCFDFE] transition"
+              />
+              {rosterPaste.trim().length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleRosterPasteApply}
+                  className="text-[12px] font-semibold px-3 py-1.5 rounded-xl bg-[#EDF3FC] hover:bg-[#C5D9F5] text-[#3D6AB8] transition"
+                >
+                  Terapkan Daftar Paste
+                </button>
+              )}
+            </div>
+          </div>
+          {depokRoster.length > 0 && (
+            <div className="mt-2.5 flex items-center gap-2 text-[12px] font-medium text-[#8C5E0B] bg-[#FDF7E7] px-3 py-2 rounded-xl">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{depokRoster.length} siswa masuk daftar Depok</span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Bar Kontrol Preset Kalibrasi & CTA Utama */}
+      <div className="paper-card p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-2">
+          <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B]">
+            Kalibrasi Populasi SNPMB 2026
+          </p>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Pilih Preset Kalibrasi">
+            {(
+              [
+                { id: 'kesiapan', label: 'Mode Kesiapan (TO Awal)' },
+                { id: 'proyeksi_a', label: 'Proyeksi Hari-H (Opsi A)' },
+                { id: 'lokal', label: 'Lokal Murni' },
+                { id: 'custom', label: 'Custom μ & σ' },
+              ] as const
+            ).map((p) => {
+              const active = options.preset === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => handlePresetChange(p.id)}
+                  className={`px-3.5 py-2 rounded-xl text-[12.5px] font-semibold transition ${
+                    active
+                      ? 'bg-[#EDF3FC] text-[#3D6AB8]'
+                      : 'bg-[#F1F5F9] text-[#475569] hover:bg-[#E3E9F0]'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={openSettingsModal}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-[12.5px] font-semibold bg-[#F1F5F9] hover:bg-[#E3E9F0] text-[#1F2937] transition"
+          >
+            <Sliders className="w-4 h-4 text-[#3D6AB8]" />
+            <span>Pengaturan Soal & Koefisien</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={!rawData || isCalculating}
+            onClick={onRunCalculation}
+            className="paper-cta-mango inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-[13px] font-bold disabled:opacity-45 disabled:cursor-not-allowed transition"
+          >
+            <Play className="w-4 h-4 fill-current" />
+            <span>{isCalculating ? 'Menghitung IRT 3PL...' : 'Hitung Skor IRT'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Native <dialog> Modal untuk Pengaturan Lanjutan */}
+      <dialog
+        ref={dialogRef}
+        aria-labelledby={dialogTitleId}
+        onClick={handleBackdropClick}
+        className="paper-dialog"
+        {...({ closedby: 'any' } as Record<string, unknown>)}
+      >
+        <div className="flex flex-col max-h-[88vh]">
+          <div className="px-6 py-4 bg-[#F1F5F9] flex items-center justify-between">
+            <div>
+              <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B]">
+                Konfigurasi Mesin IRT 3PL
+              </p>
+              <h3 id={dialogTitleId} className="font-editorial text-[17px] font-bold text-[#1F2937]">
+                Pengaturan Subtes, Essay & Koefisien Populasi
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={closeSettingsModal}
+              aria-label="Tutup dialog pengaturan"
+              className="w-9 h-9 rounded-xl bg-[#FCFDFE] hover:bg-[#E3E9F0] text-[#475569] flex items-center justify-center transition"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="p-6 overflow-y-auto space-y-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor={pkgInputId} className="block text-[12px] font-semibold text-[#475569] mb-1.5">
+                  Judul Paket TO (Tampil di Header PDF)
+                </label>
+                <input
+                  id={pkgInputId}
+                  type="text"
+                  value={options.packageTitle}
+                  onChange={(e) => onOptionsChange({ ...options, packageTitle: e.target.value })}
+                  className="w-full text-[13px] text-[#1F2937] bg-[#F1F5F9] rounded-xl px-3.5 py-2.5"
+                />
+              </div>
+              <div>
+                <label htmlFor={essayInputId} className="block text-[12px] font-semibold text-[#475569] mb-1.5">
+                  Override Nomor Soal Essay (c = 0, opsional)
+                </label>
+                <input
+                  id={essayInputId}
+                  type="text"
+                  value={options.manualEssayNumbers}
+                  onChange={(e) => onOptionsChange({ ...options, manualEssayNumbers: e.target.value })}
+                  placeholder="Contoh: 55, 66, 75, 76"
+                  className="w-full text-[13px] text-[#1F2937] bg-[#F1F5F9] rounded-xl px-3.5 py-2.5"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-5 bg-[#F1F5F9] p-4 rounded-xl">
+              <label className="inline-flex items-center gap-2.5 text-[13px] font-medium text-[#1F2937] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={options.useRobustZ}
+                  onChange={(e) => onOptionsChange({ ...options, useRobustZ: e.target.checked })}
+                  className="w-4 h-4 accent-[#3D6AB8]"
+                />
+                <span>Standarisasi Robust (Median & IQR anti-outlier)</span>
+              </label>
+              <label className="inline-flex items-center gap-2.5 text-[13px] font-medium text-[#1F2937] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={options.dropNegativeRpbis}
+                  onChange={(e) => onOptionsChange({ ...options, dropNegativeRpbis: e.target.checked })}
+                  className="w-4 h-4 accent-[#3D6AB8]"
+                />
+                <span>Keluarkan soal anomali (r_pbis ≤ 0) dari skor</span>
+              </label>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-[13px] text-left border-collapse">
+                <thead>
+                  <tr className="text-[#64748B] text-[11.5px] uppercase tracking-wider bg-[#F1F5F9]">
+                    <th scope="col" className="py-2.5 px-3 rounded-l-xl font-semibold">Subtes</th>
+                    <th scope="col" className="py-2.5 px-3 font-semibold">Rentang Nomor Manual</th>
+                    <th scope="col" className="py-2.5 px-3 font-semibold">μ (Pergeseran)</th>
+                    <th scope="col" className="py-2.5 px-3 rounded-r-xl font-semibold">σ (Sebaran)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E3E9F0]/60">
+                  {SUBTEST_ORDER.map((sub) => (
+                    <tr key={sub}>
+                      <td className="py-2.5 px-3 font-bold text-[#1F2937]">{sub}</td>
+                      <td className="py-2 px-3">
+                        <input
+                          type="text"
+                          value={options.manualRanges[sub]}
+                          onChange={(e) =>
+                            onOptionsChange({
+                              ...options,
+                              manualRanges: { ...options.manualRanges, [sub]: e.target.value },
+                            })
+                          }
+                          className="w-36 bg-[#F1F5F9] rounded-lg px-2.5 py-1.5 text-[12.5px] text-[#1F2937]"
+                        />
+                      </td>
+                      <td className="py-2 px-3">
+                        <input
+                          type="number"
+                          step="0.05"
+                          value={options.calibration[sub].mu}
+                          onChange={(e) =>
+                            onOptionsChange({
+                              ...options,
+                              preset: 'custom',
+                              calibration: {
+                                ...options.calibration,
+                                [sub]: { ...options.calibration[sub], mu: parseFloat(e.target.value) || 0 },
+                              },
+                            })
+                          }
+                          className="w-24 bg-[#F1F5F9] rounded-lg px-2.5 py-1.5 text-[12.5px] tabular-nums text-[#1F2937]"
+                        />
+                      </td>
+                      <td className="py-2 px-3">
+                        <input
+                          type="number"
+                          step="0.05"
+                          value={options.calibration[sub].sigma}
+                          onChange={(e) =>
+                            onOptionsChange({
+                              ...options,
+                              preset: 'custom',
+                              calibration: {
+                                ...options.calibration,
+                                [sub]: { ...options.calibration[sub], sigma: parseFloat(e.target.value) || 1 },
+                              },
+                            })
+                          }
+                          className="w-24 bg-[#F1F5F9] rounded-lg px-2.5 py-1.5 text-[12.5px] tabular-nums text-[#1F2937]"
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="px-6 py-4 bg-[#F1F5F9] flex justify-end">
+            <button
+              type="button"
+              onClick={closeSettingsModal}
+              className="paper-cta-mango px-5 py-2 rounded-xl text-[13px] font-bold transition"
+            >
+              Simpan & Tutup
+            </button>
+          </div>
+        </div>
+      </dialog>
+    </div>
+  );
+}

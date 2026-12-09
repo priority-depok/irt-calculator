@@ -1,26 +1,188 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Permukaan Kertas Matte (Cool-Neutral) */
+  --surface: #FCFDFE;
+  --surface-tint: #F1F5F9;
+  --surface-muted: #E3E9F0;
+
+  /* Soft Pastel Blue */
+  --blue-50: #EDF3FC;
+  --blue-200: #C5D9F5;
+  --blue-400: #7EA6E6;
+  --blue-500: #5887D4;
+  --blue-600: #3D6AB8;
+
+  /* Soft Pastel Golden Mango */
+  --mango-50: #FDF7E7;
+  --mango-100: #FAECBE;
+  --mango-400: #F6CF79;
+  --mango-500: #F0BF59;
+  --mango-600: #D49E32;
+  --mango-700: #8C5E0B;
+
+  /* Semantik Pastel */
+  --sage-bg: #E9F5EE;
+  --sage-ink: #1D633B;
+  --butter-bg: #FDF6E3;
+  --butter-ink: #8A5A08;
+  --rose-bg: #FBECEC;
+  --rose-ink: #9E2A2B;
+  --lavender-bg: #F1EEFA;
+  --lavender-ink: #56389E;
+
+  /* High-Legibility Ink */
+  --ink-primary: #1F2937;
+  --ink-secondary: #475569;
+  --ink-muted: #64748B;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  scrollbar-gutter: stable;
+  background: linear-gradient(160deg, #F9FAFC 0%, #F2F5F9 55%, #E9EEF4 100%);
+  min-height: 100%;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+  color: var(--ink-primary);
+  background: linear-gradient(160deg, #F9FAFC 0%, #F2F5F9 55%, #E9EEF4 100%);
+  position: relative;
+  min-height: 100vh;
+}
+
+/* Lapisan Serat Kertas Matte Halus (3.5%) */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Tipografi Editorial Serif (Libre Baskerville) */
+.font-editorial {
+  font-family: var(--font-serif), Georgia, serif;
+}
+
+/* Elevasi Kertas Tanpa Border (Borderless Lift) */
+.paper-card {
+  background-color: var(--surface);
+  border-radius: 1rem;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 2px 8px -2px rgba(45, 65, 95, 0.05),
+    0 1px 2px rgba(31, 41, 55, 0.03);
+}
+
+.paper-card-tint {
+  background-color: var(--surface-tint);
+  border-radius: 0.875rem;
+}
+
+.paper-cta-mango {
+  background-color: var(--mango-500);
+  color: var(--ink-primary);
+  box-shadow: 0 2px 8px -2px rgba(212, 158, 50, 0.30);
+}
+
+.paper-cta-mango:hover:not(:disabled) {
+  background-color: var(--mango-600);
+}
+
+/* Fokus Tegas untuk Aksesibilitas & Kenyamanan Mata */
+:focus-visible {
+  outline: 2.5px solid var(--blue-600);
+  outline-offset: 2px;
+  border-radius: 0.5rem;
+}
+
+/* Optimasi Render Daftar Panjang */
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: 1px 52px;
+}
+
+/* Container Query untuk Grid KPI */
+.kpi-container {
+  container-type: inline-size;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+@container (min-width: 640px) {
+  .kpi-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 960px) {
+  .kpi-grid-7 {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+}
+
+/* Native <dialog> — Solid Backdrop Tanpa Blur + Top-Level @starting-style */
+dialog.paper-dialog {
+  margin: auto;
+  padding: 0;
+  border: none;
+  border-radius: 1.25rem;
+  background-color: var(--surface);
+  color: var(--ink-primary);
+  max-width: min(94vw, 52rem);
+  width: 100%;
+  max-height: 88vh;
+  overflow: hidden;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.95) inset,
+    0 16px 36px -8px rgba(31, 41, 55, 0.16);
+  opacity: 0;
+  transform: translateY(8px) scale(0.985);
+  transition:
+    opacity 180ms ease-out,
+    transform 180ms ease-out,
+    display 180ms allow-discrete,
+    overlay 180ms allow-discrete;
+}
+
+dialog.paper-dialog[open] {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+dialog.paper-dialog::backdrop {
+  background-color: rgba(31, 41, 55, 0.30);
+  opacity: 0;
+  transition:
+    opacity 180ms ease-out,
+    display 180ms allow-discrete,
+    overlay 180ms allow-discrete;
+}
+
+dialog.paper-dialog[open]::backdrop {
+  opacity: 1;
+}
+
+@starting-style {
+  dialog.paper-dialog[open] {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  dialog.paper-dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.paper-dialog,
+  dialog.paper-dialog::backdrop {
+    transition: none;
+  }
 }
