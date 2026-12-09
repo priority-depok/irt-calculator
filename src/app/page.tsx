@@ -94,31 +94,31 @@ export default function HomePage() {
   };
 
   const navItems: { id: NavTabId; label: string; icon: typeof Settings2; disabled: boolean }[] = [
-    { id: 'setup', label: 'Data & Setup', icon: Settings2, disabled: false },
+    { id: 'setup', label: 'Setup', icon: Settings2, disabled: false },
     { id: 'ranking', label: 'Peringkat', icon: Trophy, disabled: !result },
     { id: 'items', label: 'Soal & Materi', icon: ClipboardCheck, disabled: !result },
-    { id: 'report', label: 'Rapor Siswa', icon: UserSquare2, disabled: !result },
+    { id: 'report', label: 'Rapor', icon: UserSquare2, disabled: !result },
   ];
 
   return (
-    <div className="relative z-10 min-h-screen pb-24 md:pb-14">
-      {/* Toast Notifikasi Solid (aria-live polite) */}
-      <div aria-live="polite" className="fixed top-5 right-5 z-50">
+    <div className="relative z-10 min-h-screen pb-28 md:pb-14 overflow-x-clip">
+      {/* Toast Notifikasi Responsif */}
+      <div aria-live="polite" className="fixed top-4 inset-x-3 sm:inset-x-auto sm:right-5 z-50 flex justify-end pointer-events-none">
         {toast && (
           <div
             role="status"
-            className={`max-w-md px-4 py-3 rounded-2xl shadow-md text-[13px] font-medium flex items-center gap-3 ${
+            className={`pointer-events-auto w-full sm:w-auto sm:max-w-md px-4 py-3 rounded-2xl shadow-md text-[13px] font-medium flex items-center justify-between gap-3 ${
               toast.type === 'error'
                 ? 'bg-[#FBECEC] text-[#9E2A2B]'
                 : 'bg-[#FCFDFE] text-[#1F2937] paper-card'
             }`}
           >
-            <span>{toast.msg}</span>
+            <span className="min-w-0 break-words">{toast.msg}</span>
             <button
               type="button"
               onClick={() => setToast(null)}
               aria-label="Tutup notifikasi"
-              className="p-1 rounded-lg hover:bg-[#E3E9F0]/60"
+              className="p-1 rounded-lg hover:bg-[#E3E9F0]/60 shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -126,27 +126,27 @@ export default function HomePage() {
         )}
       </div>
 
-      {/* Header + Desktop Top-Right Solid Navbar (Tanpa Sidebar) */}
-      <header className="max-w-7xl mx-auto px-4 sm:px-6 pt-5 pb-3 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-[#EDF3FC] text-[#3D6AB8] flex items-center justify-center paper-card">
+      {/* Header + Desktop Top-Right Solid Navbar */}
+      <header className="max-w-7xl mx-auto px-3.5 sm:px-6 pt-4 sm:pt-5 pb-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-[#EDF3FC] text-[#3D6AB8] flex items-center justify-center paper-card shrink-0">
             <BarChart3 className="w-5 h-5" fill="#C5D9F5" />
           </div>
-          <div>
-            <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B]">
+          <div className="min-w-0">
+            <p className="text-[10px] sm:text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B] truncate">
               SNPMB 2026 Calibrated Engine
             </p>
-            <h1 className="font-editorial text-[22px] font-bold text-[#1F2937] leading-tight">
+            <h1 className="font-editorial text-[18px] sm:text-[22px] font-bold text-[#1F2937] leading-tight">
               Kalkulator IRT 3PL & Diagnostik UTBK
             </h1>
           </div>
         </div>
 
-        {/* Desktop Top-Right Navigation Bar (Solid #FCFDFE) */}
+        {/* Desktop Top-Right Navigation Bar */}
         <nav
           aria-label="Navigasi Utama"
           role="tablist"
-          className="hidden md:inline-flex items-center gap-1 p-1.5 paper-card rounded-2xl"
+          className="hidden md:inline-flex items-center gap-1 p-1.5 paper-card rounded-2xl shrink-0"
         >
           {navItems.map((item) => {
             const Icon = item.icon;
@@ -175,21 +175,21 @@ export default function HomePage() {
 
       {/* Status Ringkas Kohort */}
       {result && (
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 mb-4 flex flex-wrap items-center gap-2 text-[12px]">
-          <span className="px-3 py-1 rounded-full bg-[#FCFDFE] text-[#475569] font-medium paper-card">
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 mb-4 flex flex-wrap items-center gap-2 text-[11.5px] sm:text-[12px]">
+          <span className="px-3 py-1 rounded-full bg-[#FCFDFE] text-[#475569] font-medium paper-card max-w-full truncate">
             Paket: <strong className="text-[#1F2937]">{result.packageTitle}</strong>
           </span>
           <span className="px-3 py-1 rounded-full bg-[#E9F5EE] text-[#1D633B] font-semibold">
-            {result.activeParticipants} Aktif ({result.zeroParticipants} kosong diabaikan)
+            {result.activeParticipants} Aktif ({result.zeroParticipants} kosong)
           </span>
           <span className="px-3 py-1 rounded-full bg-[#FDF7E7] text-[#8C5E0B] font-semibold">
-            {result.depokMatchedCount} Siswa Depok Cocok
+            {result.depokMatchedCount} Depok
           </span>
         </div>
       )}
 
       {/* Konten Utama */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 mt-2">
+      <main className="max-w-7xl mx-auto px-3.5 sm:px-6 mt-2 min-w-0">
         {activeTab === 'setup' && (
           <SetupPanel
             rawData={rawData}
@@ -221,11 +221,11 @@ export default function HomePage() {
         )}
       </main>
 
-      {/* Mobile Bottom Solid Capsule Navbar (Icon-First, Melebar Saat Aktif) */}
+      {/* Mobile Bottom Solid Capsule Navbar (Icon-First + Safe Area) */}
       <nav
         aria-label="Navigasi Mobile"
         role="tablist"
-        className="md:hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-40 inline-flex items-center gap-1.5 p-1.5 rounded-full paper-card"
+        className="md:hidden fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-40 inline-flex items-center gap-1 p-1.5 rounded-full paper-card max-w-[calc(100vw-1.5rem)]"
       >
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -239,9 +239,9 @@ export default function HomePage() {
               aria-label={item.label}
               disabled={item.disabled}
               onClick={() => switchTab(item.id)}
-              className={`inline-flex items-center gap-2 rounded-full transition-all disabled:opacity-35 ${
+              className={`inline-flex items-center gap-1.5 rounded-full transition-all disabled:opacity-35 shrink-0 ${
                 isActive
-                  ? 'bg-[#EDF3FC] text-[#3D6AB8] px-4 py-2.5'
+                  ? 'bg-[#EDF3FC] text-[#3D6AB8] px-3.5 py-2.5'
                   : 'text-[#475569] p-2.5 hover:bg-[#F1F5F9]'
               }`}
             >

@@ -66,19 +66,10 @@ export default function SetupPanel({
   const pkgInputId = useId();
   const essayInputId = useId();
 
-  const openSettingsModal = () => {
-    dialogRef.current?.showModal();
-  };
-
-  const closeSettingsModal = () => {
-    dialogRef.current?.close();
-  };
-
-  // Fallback light-dismiss klik backdrop untuk browser yang belum mendukung closedby="any"
+  const openSettingsModal = () => dialogRef.current?.showModal();
+  const closeSettingsModal = () => dialogRef.current?.close();
   const handleBackdropClick = (e: React.MouseEvent<HTMLDialogElement>) => {
-    if (e.target === dialogRef.current) {
-      closeSettingsModal();
-    }
+    if (e.target === dialogRef.current) closeSettingsModal();
   };
 
   const handleRawUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -146,26 +137,26 @@ export default function SetupPanel({
   };
 
   return (
-    <div className="space-y-4">
-      {/* 3 Kartu Input Data (Solid Paper, Borderless Lift) */}
+    <div className="space-y-4 min-w-0">
+      {/* 3 Kartu Input Data */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* 1. File Raw Pengerjaan */}
-        <div className="paper-card p-5 flex flex-col justify-between">
-          <div>
+        <div className="paper-card p-4 sm:p-5 flex flex-col justify-between">
+          <div className="min-w-0">
             <div className="flex items-center gap-3 mb-3">
-              <div className="w-9 h-9 rounded-xl bg-[#EDF3FC] text-[#3D6AB8] flex items-center justify-center">
+              <div className="w-9 h-9 rounded-xl bg-[#EDF3FC] text-[#3D6AB8] flex items-center justify-center shrink-0">
                 <FileSpreadsheet className="w-5 h-5" fill="#C5D9F5" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B]">Langkah 01</p>
                 <h2 className="font-editorial text-[15.5px] font-bold text-[#1F2937] leading-snug">
                   File Raw Pengerjaan
                 </h2>
               </div>
             </div>
-            <label className="flex flex-col items-center justify-center rounded-xl p-4 cursor-pointer transition bg-[#F1F5F9] hover:bg-[#EDF3FC] text-center">
+            <label className="flex flex-col items-center justify-center rounded-xl p-4 cursor-pointer transition bg-[#F1F5F9] hover:bg-[#EDF3FC] text-center min-w-0">
               <span className="text-[12.5px] font-semibold text-[#3D6AB8]">Pilih File Excel / CSV (1-0)</span>
-              <span className="text-[11.5px] text-[#64748B] mt-1">
+              <span className="text-[11.5px] text-[#64748B] mt-1 max-w-full truncate px-2">
                 {rawData ? rawData.fileName : 'Contoh: UTBK - TORIN 1.xlsx'}
               </span>
               <input type="file" accept=".xlsx,.xls,.csv" onChange={handleRawUpload} className="sr-only" />
@@ -174,7 +165,7 @@ export default function SetupPanel({
           {rawData && (
             <div className="mt-3 flex items-center gap-2 text-[12px] font-medium text-[#1D633B] bg-[#E9F5EE] px-3 py-2 rounded-xl">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>
+              <span className="truncate">
                 {rawData.students.length} siswa · {rawData.items.length} soal terbaca
               </span>
             </div>
@@ -182,22 +173,22 @@ export default function SetupPanel({
         </div>
 
         {/* 2. File Sebaran Materi */}
-        <div className="paper-card p-5 flex flex-col justify-between">
-          <div>
+        <div className="paper-card p-4 sm:p-5 flex flex-col justify-between">
+          <div className="min-w-0">
             <div className="flex items-center gap-3 mb-3">
-              <div className="w-9 h-9 rounded-xl bg-[#E9F5EE] text-[#1D633B] flex items-center justify-center">
+              <div className="w-9 h-9 rounded-xl bg-[#E9F5EE] text-[#1D633B] flex items-center justify-center shrink-0">
                 <BookOpen className="w-5 h-5" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B]">Langkah 02</p>
                 <h2 className="font-editorial text-[15.5px] font-bold text-[#1F2937] leading-snug">
                   Sebaran Materi
                 </h2>
               </div>
             </div>
-            <label className="flex flex-col items-center justify-center rounded-xl p-4 cursor-pointer transition bg-[#F1F5F9] hover:bg-[#E9F5EE] text-center">
+            <label className="flex flex-col items-center justify-center rounded-xl p-4 cursor-pointer transition bg-[#F1F5F9] hover:bg-[#E9F5EE] text-center min-w-0">
               <span className="text-[12.5px] font-semibold text-[#1D633B]">Pilih File Sebaran Materi</span>
-              <span className="text-[11.5px] text-[#64748B] mt-1">
+              <span className="text-[11.5px] text-[#64748B] mt-1 max-w-full truncate px-2">
                 {materialFileName || 'Auto-map ID, Subtes, Essay & Materi'}
               </span>
               <input type="file" accept=".xlsx,.xls,.csv" onChange={handleMaterialUpload} className="sr-only" />
@@ -206,24 +197,24 @@ export default function SetupPanel({
           {materialMap.size > 0 ? (
             <div className="mt-3 flex items-center gap-2 text-[12px] font-medium text-[#1D633B] bg-[#E9F5EE] px-3 py-2 rounded-xl">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>{materialMap.size} ID soal terpetakan otomatis</span>
+              <span className="truncate">{materialMap.size} ID soal terpetakan otomatis</span>
             </div>
           ) : (
             <div className="mt-3 flex items-center gap-2 text-[12px] text-[#475569] bg-[#F1F5F9] px-3 py-2 rounded-xl">
               <AlertCircle className="w-4 h-4 shrink-0 text-[#64748B]" />
-              <span>Opsional: tanpa file, pakai rentang manual</span>
+              <span className="truncate">Opsional: tanpa file, pakai rentang manual</span>
             </div>
           )}
         </div>
 
         {/* 3. Daftar Siswa Depok */}
-        <div className="paper-card p-5 flex flex-col justify-between">
-          <div>
+        <div className="paper-card p-4 sm:p-5 flex flex-col justify-between">
+          <div className="min-w-0">
             <div className="flex items-center gap-3 mb-3">
-              <div className="w-9 h-9 rounded-xl bg-[#FDF7E7] text-[#8C5E0B] flex items-center justify-center">
+              <div className="w-9 h-9 rounded-xl bg-[#FDF7E7] text-[#8C5E0B] flex items-center justify-center shrink-0">
                 <Users className="w-5 h-5" fill="#F6CF79" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B]">Langkah 03</p>
                 <h2 className="font-editorial text-[15.5px] font-bold text-[#1F2937] leading-snug">
                   Daftar Siswa Depok
@@ -231,7 +222,7 @@ export default function SetupPanel({
               </div>
             </div>
             <div className="space-y-2">
-              <label className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#8C5E0B] bg-[#FDF7E7] hover:bg-[#FAECBE] px-3 py-1.5 rounded-xl cursor-pointer transition">
+              <label className="inline-flex items-center justify-center w-full sm:w-auto gap-1.5 text-[12px] font-semibold text-[#8C5E0B] bg-[#FDF7E7] hover:bg-[#FAECBE] px-3.5 py-2 rounded-xl cursor-pointer transition">
                 <span>Upload Excel / CSV Depok</span>
                 <input type="file" accept=".xlsx,.xls,.csv" onChange={handleRosterFile} className="sr-only" />
               </label>
@@ -246,7 +237,7 @@ export default function SetupPanel({
                 <button
                   type="button"
                   onClick={handleRosterPasteApply}
-                  className="text-[12px] font-semibold px-3 py-1.5 rounded-xl bg-[#EDF3FC] hover:bg-[#C5D9F5] text-[#3D6AB8] transition"
+                  className="w-full sm:w-auto text-[12px] font-semibold px-3.5 py-2 rounded-xl bg-[#EDF3FC] hover:bg-[#C5D9F5] text-[#3D6AB8] transition"
                 >
                   Terapkan Daftar Paste
                 </button>
@@ -263,16 +254,16 @@ export default function SetupPanel({
       </div>
 
       {/* Bar Kontrol Preset Kalibrasi & CTA Utama */}
-      <div className="paper-card p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-2">
+      <div className="paper-card p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="space-y-2 min-w-0">
           <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B]">
             Kalibrasi Populasi SNPMB 2026
           </p>
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Pilih Preset Kalibrasi">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2" role="group" aria-label="Pilih Preset Kalibrasi">
             {(
               [
-                { id: 'kesiapan', label: 'Mode Kesiapan (TO Awal)' },
-                { id: 'proyeksi_a', label: 'Proyeksi Hari-H (Opsi A)' },
+                { id: 'kesiapan', label: 'Mode Kesiapan' },
+                { id: 'proyeksi_a', label: 'Proyeksi (Opsi A)' },
                 { id: 'lokal', label: 'Lokal Murni' },
                 { id: 'custom', label: 'Custom μ & σ' },
               ] as const
@@ -284,7 +275,7 @@ export default function SetupPanel({
                   type="button"
                   aria-pressed={active}
                   onClick={() => handlePresetChange(p.id)}
-                  className={`px-3.5 py-2 rounded-xl text-[12.5px] font-semibold transition ${
+                  className={`px-3 py-2 rounded-xl text-[12px] sm:text-[12.5px] font-semibold transition text-center ${
                     active
                       ? 'bg-[#EDF3FC] text-[#3D6AB8]'
                       : 'bg-[#F1F5F9] text-[#475569] hover:bg-[#E3E9F0]'
@@ -297,11 +288,11 @@ export default function SetupPanel({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={openSettingsModal}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-[12.5px] font-semibold bg-[#F1F5F9] hover:bg-[#E3E9F0] text-[#1F2937] transition"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-[12.5px] font-semibold bg-[#F1F5F9] hover:bg-[#E3E9F0] text-[#1F2937] transition"
           >
             <Sliders className="w-4 h-4 text-[#3D6AB8]" />
             <span>Pengaturan Soal & Koefisien</span>
@@ -311,7 +302,7 @@ export default function SetupPanel({
             type="button"
             disabled={!rawData || isCalculating}
             onClick={onRunCalculation}
-            className="paper-cta-mango inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-[13px] font-bold disabled:opacity-45 disabled:cursor-not-allowed transition"
+            className="paper-cta-mango inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-[13px] font-bold disabled:opacity-45 disabled:cursor-not-allowed transition"
           >
             <Play className="w-4 h-4 fill-current" />
             <span>{isCalculating ? 'Menghitung IRT 3PL...' : 'Hitung Skor IRT'}</span>
@@ -319,7 +310,7 @@ export default function SetupPanel({
         </div>
       </div>
 
-      {/* Native <dialog> Modal untuk Pengaturan Lanjutan */}
+      {/* Native <dialog> Modal Pengaturan Lanjutan */}
       <dialog
         ref={dialogRef}
         aria-labelledby={dialogTitleId}
@@ -327,27 +318,27 @@ export default function SetupPanel({
         className="paper-dialog"
         {...({ closedby: 'any' } as Record<string, unknown>)}
       >
-        <div className="flex flex-col max-h-[88vh]">
-          <div className="px-6 py-4 bg-[#F1F5F9] flex items-center justify-between">
-            <div>
-              <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B]">
+        <div className="flex flex-col max-h-[88dvh]">
+          <div className="px-4 sm:px-6 py-4 bg-[#F1F5F9] flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#64748B]">
                 Konfigurasi Mesin IRT 3PL
               </p>
-              <h3 id={dialogTitleId} className="font-editorial text-[17px] font-bold text-[#1F2937]">
-                Pengaturan Subtes, Essay & Koefisien Populasi
+              <h3 id={dialogTitleId} className="font-editorial text-[16px] sm:text-[17px] font-bold text-[#1F2937] truncate">
+                Pengaturan Subtes, Essay & Koefisien
               </h3>
             </div>
             <button
               type="button"
               onClick={closeSettingsModal}
               aria-label="Tutup dialog pengaturan"
-              className="w-9 h-9 rounded-xl bg-[#FCFDFE] hover:bg-[#E3E9F0] text-[#475569] flex items-center justify-center transition"
+              className="w-9 h-9 rounded-xl bg-[#FCFDFE] hover:bg-[#E3E9F0] text-[#475569] flex items-center justify-center shrink-0 transition"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="p-6 overflow-y-auto space-y-5">
+          <div className="p-4 sm:p-6 overflow-y-auto space-y-5">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label htmlFor={pkgInputId} className="block text-[12px] font-semibold text-[#475569] mb-1.5">
@@ -376,42 +367,42 @@ export default function SetupPanel({
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-5 bg-[#F1F5F9] p-4 rounded-xl">
-              <label className="inline-flex items-center gap-2.5 text-[13px] font-medium text-[#1F2937] cursor-pointer">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3 sm:gap-5 bg-[#F1F5F9] p-4 rounded-xl">
+              <label className="inline-flex items-center gap-2.5 text-[12.5px] sm:text-[13px] font-medium text-[#1F2937] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={options.useRobustZ}
                   onChange={(e) => onOptionsChange({ ...options, useRobustZ: e.target.checked })}
-                  className="w-4 h-4 accent-[#3D6AB8]"
+                  className="w-4 h-4 accent-[#3D6AB8] shrink-0"
                 />
                 <span>Standarisasi Robust (Median & IQR anti-outlier)</span>
               </label>
-              <label className="inline-flex items-center gap-2.5 text-[13px] font-medium text-[#1F2937] cursor-pointer">
+              <label className="inline-flex items-center gap-2.5 text-[12.5px] sm:text-[13px] font-medium text-[#1F2937] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={options.dropNegativeRpbis}
                   onChange={(e) => onOptionsChange({ ...options, dropNegativeRpbis: e.target.checked })}
-                  className="w-4 h-4 accent-[#3D6AB8]"
+                  className="w-4 h-4 accent-[#3D6AB8] shrink-0"
                 />
                 <span>Keluarkan soal anomali (r_pbis ≤ 0) dari skor</span>
               </label>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-[13px] text-left border-collapse">
+            <div className="overflow-x-auto -mx-1 px-1">
+              <table className="w-full text-[12.5px] text-left border-collapse">
                 <thead>
-                  <tr className="text-[#64748B] text-[11.5px] uppercase tracking-wider bg-[#F1F5F9]">
-                    <th scope="col" className="py-2.5 px-3 rounded-l-xl font-semibold">Subtes</th>
-                    <th scope="col" className="py-2.5 px-3 font-semibold">Rentang Nomor Manual</th>
-                    <th scope="col" className="py-2.5 px-3 font-semibold">μ (Pergeseran)</th>
-                    <th scope="col" className="py-2.5 px-3 rounded-r-xl font-semibold">σ (Sebaran)</th>
+                  <tr className="text-[#64748B] text-[11px] uppercase tracking-wider bg-[#F1F5F9]">
+                    <th scope="col" className="py-2.5 px-2.5 rounded-l-xl font-semibold">Subtes</th>
+                    <th scope="col" className="py-2.5 px-2 font-semibold">Rentang</th>
+                    <th scope="col" className="py-2.5 px-2 font-semibold">μ</th>
+                    <th scope="col" className="py-2.5 px-2 rounded-r-xl font-semibold">σ</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E3E9F0]/60">
                   {SUBTEST_ORDER.map((sub) => (
                     <tr key={sub}>
-                      <td className="py-2.5 px-3 font-bold text-[#1F2937]">{sub}</td>
-                      <td className="py-2 px-3">
+                      <td className="py-2 px-2.5 font-bold text-[#1F2937]">{sub}</td>
+                      <td className="py-1.5 px-2">
                         <input
                           type="text"
                           value={options.manualRanges[sub]}
@@ -421,10 +412,10 @@ export default function SetupPanel({
                               manualRanges: { ...options.manualRanges, [sub]: e.target.value },
                             })
                           }
-                          className="w-36 bg-[#F1F5F9] rounded-lg px-2.5 py-1.5 text-[12.5px] text-[#1F2937]"
+                          className="w-24 sm:w-36 bg-[#F1F5F9] rounded-lg px-2 py-1.5 text-[12px] text-[#1F2937]"
                         />
                       </td>
-                      <td className="py-2 px-3">
+                      <td className="py-1.5 px-2">
                         <input
                           type="number"
                           step="0.05"
@@ -439,10 +430,10 @@ export default function SetupPanel({
                               },
                             })
                           }
-                          className="w-24 bg-[#F1F5F9] rounded-lg px-2.5 py-1.5 text-[12.5px] tabular-nums text-[#1F2937]"
+                          className="w-16 sm:w-24 bg-[#F1F5F9] rounded-lg px-2 py-1.5 text-[12px] tabular-nums text-[#1F2937]"
                         />
                       </td>
-                      <td className="py-2 px-3">
+                      <td className="py-1.5 px-2">
                         <input
                           type="number"
                           step="0.05"
@@ -457,7 +448,7 @@ export default function SetupPanel({
                               },
                             })
                           }
-                          className="w-24 bg-[#F1F5F9] rounded-lg px-2.5 py-1.5 text-[12.5px] tabular-nums text-[#1F2937]"
+                          className="w-16 sm:w-24 bg-[#F1F5F9] rounded-lg px-2 py-1.5 text-[12px] tabular-nums text-[#1F2937]"
                         />
                       </td>
                     </tr>
@@ -467,11 +458,11 @@ export default function SetupPanel({
             </div>
           </div>
 
-          <div className="px-6 py-4 bg-[#F1F5F9] flex justify-end">
+          <div className="px-4 sm:px-6 py-4 bg-[#F1F5F9] flex justify-end">
             <button
               type="button"
               onClick={closeSettingsModal}
-              className="paper-cta-mango px-5 py-2 rounded-xl text-[13px] font-bold transition"
+              className="paper-cta-mango w-full sm:w-auto px-5 py-2.5 rounded-xl text-[13px] font-bold transition"
             >
               Simpan & Tutup
             </button>

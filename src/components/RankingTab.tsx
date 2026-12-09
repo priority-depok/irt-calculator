@@ -46,201 +46,203 @@ export default function RankingTab({ result, onSelectStudentForReport }: Ranking
   }, [result.students, scope]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 min-w-0">
       {/* KPI Ringkas berbasis @container */}
       <div className="kpi-container">
         <div className="kpi-grid">
-          <div className="paper-card p-4">
-            <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B]">
+          <div className="paper-card p-3.5 sm:p-4">
+            <p className="text-[10px] sm:text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B]">
               {scope === 'depok' ? 'Rata-rata Depok' : 'Rata-rata Semua'}
             </p>
-            <p className="font-editorial text-[22px] text-[#3D6AB8] mt-1 tabular-nums">
+            <p className="font-editorial text-[20px] sm:text-[22px] text-[#3D6AB8] mt-1 tabular-nums">
               {kpi.avg.toFixed(1)}
             </p>
-            <p className="text-[12px] text-[#475569] mt-0.5">{rows.length} siswa ditampilkan</p>
+            <p className="text-[11.5px] text-[#475569] mt-0.5">{rows.length} siswa</p>
           </div>
-          <div className="paper-card p-4 bg-[#FDF7E7]">
-            <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#8C5E0B]">
+          <div className="paper-card p-3.5 sm:p-4 bg-[#FDF7E7]">
+            <p className="text-[10px] sm:text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#8C5E0B]">
               Skor Tertinggi
             </p>
-            <p className="font-editorial text-[22px] text-[#1F2937] mt-1 tabular-nums">
+            <p className="font-editorial text-[20px] sm:text-[22px] text-[#1F2937] mt-1 tabular-nums">
               {kpi.max.toFixed(1)}
             </p>
-            <p className="text-[12px] text-[#8C5E0B] mt-0.5">Peringkat #1 kohort</p>
+            <p className="text-[11.5px] text-[#8C5E0B] mt-0.5">Peringkat #1</p>
           </div>
-          <div className="paper-card p-4">
-            <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B]">
+          <div className="paper-card p-3.5 sm:p-4">
+            <p className="text-[10px] sm:text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B]">
               Skor Terendah
             </p>
-            <p className="font-editorial text-[22px] text-[#1F2937] mt-1 tabular-nums">
+            <p className="font-editorial text-[20px] sm:text-[22px] text-[#1F2937] mt-1 tabular-nums">
               {kpi.min.toFixed(1)}
             </p>
-            <p className="text-[12px] text-[#475569] mt-0.5">Peserta aktif (&gt;0)</p>
+            <p className="text-[11.5px] text-[#475569] mt-0.5">Peserta aktif</p>
           </div>
-          <div className="paper-card p-4">
-            <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B]">
+          <div className="paper-card p-3.5 sm:p-4">
+            <p className="text-[10px] sm:text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B]">
               Radar Pola (l_z)
             </p>
-            <p className="font-editorial text-[22px] text-[#9E2A2B] mt-1 tabular-nums">
+            <p className="font-editorial text-[20px] sm:text-[22px] text-[#9E2A2B] mt-1 tabular-nums">
               {kpi.aberrant}
             </p>
-            <p className="text-[12px] text-[#475569] mt-0.5">Perlu cek konsistensi</p>
+            <p className="text-[11.5px] text-[#475569] mt-0.5">Perlu cek pola</p>
           </div>
         </div>
       </div>
 
       {/* Peringatan nama Depok belum cocok */}
       {result.depokUnmatched.length > 0 && (
-        <div className="rounded-2xl p-4 bg-[#FDF6E3] text-[13px] text-[#8A5A08]">
+        <div className="rounded-2xl p-4 bg-[#FDF6E3] text-[12.5px] text-[#8A5A08]">
           <div className="flex items-center gap-2 font-semibold mb-1">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>{result.depokUnmatched.length} siswa dari Daftar Depok tidak ditemukan di file raw:</span>
           </div>
-          <p className="text-[12.5px] leading-relaxed">
+          <p className="leading-relaxed break-words">
             {result.depokUnmatched.map((u) => `${u.namaLengkap} (${u.akun})`).join(', ')}
           </p>
         </div>
       )}
 
-      {/* Toolbar Filter & Ekspor */}
-      <div className="paper-card p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="inline-flex bg-[#F1F5F9] p-1 rounded-xl">
+      {/* Toolbar Filter & Ekspor Responsif */}
+      <div className="paper-card p-4 space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 min-w-0">
+            <div className="grid grid-cols-2 sm:inline-flex bg-[#F1F5F9] p-1 rounded-xl shrink-0">
+              <button
+                type="button"
+                aria-pressed={scope === 'depok'}
+                onClick={() => setScope('depok')}
+                className={`px-3 py-1.5 rounded-lg text-[12px] sm:text-[12.5px] font-semibold transition ${
+                  scope === 'depok' ? 'bg-[#FCFDFE] text-[#3D6AB8] shadow-xs' : 'text-[#475569]'
+                }`}
+              >
+                Depok ({result.depokMatchedCount})
+              </button>
+              <button
+                type="button"
+                aria-pressed={scope === 'all'}
+                onClick={() => setScope('all')}
+                className={`px-3 py-1.5 rounded-lg text-[12px] sm:text-[12.5px] font-semibold transition ${
+                  scope === 'all' ? 'bg-[#FCFDFE] text-[#3D6AB8] shadow-xs' : 'text-[#475569]'
+                }`}
+              >
+                Semua ({result.activeParticipants})
+              </button>
+            </div>
+
+            <div className="relative flex-1 sm:flex-initial min-w-0">
+              <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Cari nama, akun, kelas..."
+                className="w-full sm:w-52 pl-9 pr-3 py-2 text-[13px] bg-[#F1F5F9] rounded-xl text-[#1F2937] placeholder:text-[#64748B]"
+              />
+            </div>
+
+            <select
+              aria-label="Urutkan peringkat berdasarkan"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as 'avg' | SubtestKey)}
+              className="w-full sm:w-auto max-w-full min-w-0 truncate text-[12.5px] font-medium bg-[#F1F5F9] rounded-xl px-3 py-2 text-[#1F2937]"
+            >
+              <option value="avg">Urut: Rata-rata Skor</option>
+              {SUBTEST_ORDER.map((k) => (
+                <option key={k} value={k}>
+                  Urut: Skor {k}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
-              aria-pressed={scope === 'depok'}
-              onClick={() => setScope('depok')}
-              className={`px-3.5 py-1.5 rounded-lg text-[12.5px] font-semibold transition ${
-                scope === 'depok' ? 'bg-[#FCFDFE] text-[#3D6AB8] shadow-xs' : 'text-[#475569]'
-              }`}
+              disabled={result.depokMatchedCount === 0}
+              onClick={() => exportDepokRankingPdf(result)}
+              className="paper-cta-mango flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-[12px] sm:text-[12.5px] font-bold disabled:opacity-45 transition"
             >
-              Hanya Depok ({result.depokMatchedCount})
+              <FileText className="w-4 h-4 shrink-0" />
+              <span>PDF Peringkat</span>
             </button>
             <button
               type="button"
-              aria-pressed={scope === 'all'}
-              onClick={() => setScope('all')}
-              className={`px-3.5 py-1.5 rounded-lg text-[12.5px] font-semibold transition ${
-                scope === 'all' ? 'bg-[#FCFDFE] text-[#3D6AB8] shadow-xs' : 'text-[#475569]'
-              }`}
+              disabled={result.depokMatchedCount === 0}
+              onClick={() => exportAllDepokReportsPdf(result)}
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-[12px] sm:text-[12.5px] font-semibold bg-[#EDF3FC] hover:bg-[#C5D9F5] text-[#3D6AB8] disabled:opacity-45 transition"
             >
-              Semua ({result.activeParticipants})
+              <FileText className="w-4 h-4 shrink-0" />
+              <span>PDF Batch Depok</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => exportFullExcel(result)}
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-[12px] sm:text-[12.5px] font-semibold bg-[#E9F5EE] hover:bg-[#d6ecdf] text-[#1D633B] transition"
+            >
+              <Download className="w-4 h-4 shrink-0" />
+              <span>Excel</span>
             </button>
           </div>
-
-          <div className="relative">
-            <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari nama, akun, kelas..."
-              className="pl-9 pr-3 py-2 text-[13px] bg-[#F1F5F9] rounded-xl text-[#1F2937] placeholder:text-[#64748B] w-56"
-            />
-          </div>
-
-          <select
-            aria-label="Urutkan peringkat berdasarkan"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as 'avg' | SubtestKey)}
-            className="text-[12.5px] font-medium bg-[#F1F5F9] rounded-xl px-3 py-2 text-[#1F2937]"
-          >
-            <option value="avg">Urut: Rata-rata Skor</option>
-            {SUBTEST_ORDER.map((k) => (
-              <option key={k} value={k}>
-                Urut: Skor {k}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={result.depokMatchedCount === 0}
-            onClick={() => exportDepokRankingPdf(result)}
-            className="paper-cta-mango inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[12.5px] font-bold disabled:opacity-45 transition"
-          >
-            <FileText className="w-4 h-4" />
-            <span>PDF Peringkat Depok</span>
-          </button>
-          <button
-            type="button"
-            disabled={result.depokMatchedCount === 0}
-            onClick={() => exportAllDepokReportsPdf(result)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[12.5px] font-semibold bg-[#EDF3FC] hover:bg-[#C5D9F5] text-[#3D6AB8] disabled:opacity-45 transition"
-          >
-            <FileText className="w-4 h-4" />
-            <span>PDF Rapor Semua Depok</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => exportFullExcel(result)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[12.5px] font-semibold bg-[#E9F5EE] hover:bg-[#d6ecdf] text-[#1D633B] transition"
-          >
-            <Download className="w-4 h-4" />
-            <span>Excel</span>
-          </button>
         </div>
       </div>
 
       {/* Tabel Peringkat */}
       <div className="paper-card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-[13px] text-left border-collapse">
+          <table className="w-full text-[12.5px] sm:text-[13px] text-left border-collapse">
             <thead>
-              <tr className="bg-[#F1F5F9] text-[#475569] text-[11.5px] uppercase tracking-wider">
-                <th scope="col" className="py-3 px-3 text-center font-semibold">
-                  {scope === 'depok' ? 'Rank Depok' : 'Rank All'}
+              <tr className="bg-[#F1F5F9] text-[#475569] text-[11px] uppercase tracking-wider">
+                <th scope="col" className="py-3 px-3 text-center font-semibold whitespace-nowrap">
+                  {scope === 'depok' ? 'Rank' : 'Rank'}
                 </th>
                 {scope === 'depok' && (
-                  <th scope="col" className="py-3 px-2 text-center font-semibold">Rank All</th>
+                  <th scope="col" className="py-3 px-2 text-center font-semibold whitespace-nowrap">All</th>
                 )}
-                <th scope="col" className="py-3 px-3 font-semibold">Nama Siswa</th>
-                <th scope="col" className="py-3 px-2 font-semibold">Kelas</th>
-                <th scope="col" className="py-3 px-2 text-center font-semibold">Benar</th>
+                <th scope="col" className="py-3 px-3 font-semibold whitespace-nowrap">Nama Siswa</th>
+                <th scope="col" className="py-3 px-2 font-semibold whitespace-nowrap">Kelas</th>
+                <th scope="col" className="py-3 px-2 text-center font-semibold whitespace-nowrap">Benar</th>
                 {SUBTEST_ORDER.map((k) => (
-                  <th key={k} scope="col" className="py-3 px-2 text-right font-semibold">{k}</th>
+                  <th key={k} scope="col" className="py-3 px-2 text-right font-semibold whitespace-nowrap">{k}</th>
                 ))}
-                <th scope="col" className="py-3 px-3 text-right font-semibold text-[#3D6AB8]">Rata-rata</th>
-                <th scope="col" className="py-3 px-2 text-center font-semibold">Pola</th>
-                <th scope="col" className="py-3 px-3 text-center font-semibold">Rapor</th>
+                <th scope="col" className="py-3 px-3 text-right font-semibold text-[#3D6AB8] whitespace-nowrap">Rata²</th>
+                <th scope="col" className="py-3 px-2 text-center font-semibold whitespace-nowrap">Pola</th>
+                <th scope="col" className="py-3 px-3 text-center font-semibold whitespace-nowrap">Rapor</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E3E9F0]/60 tabular-nums">
               {rows.map((s) => (
                 <tr key={s.rawIndex} className="cv-auto hover:bg-[#EDF3FC]/45 transition">
-                  <td className="py-3 px-3 text-center font-editorial font-bold text-[#1F2937]">
+                  <td className="py-3 px-3 text-center font-editorial font-bold text-[#1F2937] whitespace-nowrap">
                     #{scope === 'depok' ? s.rankDepok : s.rankAll}
                   </td>
                   {scope === 'depok' && (
-                    <td className="py-3 px-2 text-center text-[#64748B] text-[12px]">
-                      #{s.rankAll}/{result.activeParticipants}
+                    <td className="py-3 px-2 text-center text-[#64748B] text-[11.5px] whitespace-nowrap">
+                      #{s.rankAll}
                     </td>
                   )}
-                  <td className="py-3 px-3">
+                  <td className="py-3 px-3 min-w-[160px]">
                     <div className="font-semibold text-[#1F2937]">{s.displayName}</div>
                     {s.displayName !== s.accountName && (
-                      <div className="text-[11.5px] text-[#64748B]">{s.accountName}</div>
+                      <div className="text-[11px] text-[#64748B]">{s.accountName}</div>
                     )}
                   </td>
-                  <td className="py-3 px-2 text-[#475569]">{s.kelas}</td>
-                  <td className="py-3 px-2 text-center text-[#475569]">
+                  <td className="py-3 px-2 text-[#475569] whitespace-nowrap">{s.kelas}</td>
+                  <td className="py-3 px-2 text-center text-[#475569] whitespace-nowrap">
                     {s.totalBenar}/{s.totalSoal}
                   </td>
                   {SUBTEST_ORDER.map((k) => (
-                    <td key={k} className="py-3 px-2 text-right text-[#475569]">
+                    <td key={k} className="py-3 px-2 text-right text-[#475569] whitespace-nowrap">
                       {s.subtests[k].score.toFixed(1)}
                     </td>
                   ))}
-                  <td className="py-3 px-3 text-right font-bold text-[#3D6AB8] bg-[#EDF3FC]/40">
+                  <td className="py-3 px-3 text-right font-bold text-[#3D6AB8] bg-[#EDF3FC]/40 whitespace-nowrap">
                     {s.averageScore.toFixed(1)}
                   </td>
-                  <td className="py-3 px-2 text-center">
+                  <td className="py-3 px-2 text-center whitespace-nowrap">
                     {s.isAberrant ? (
                       <span
                         title={`Person-Fit l_z = ${s.personFitLz.toFixed(2)}`}
-                        className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#FBECEC] text-[#9E2A2B]"
+                        className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#FBECEC] text-[#9E2A2B]"
                       >
                         Cek ({s.personFitLz.toFixed(1)})
                       </span>
@@ -251,7 +253,7 @@ export default function RankingTab({ result, onSelectStudentForReport }: Ranking
                       </span>
                     )}
                   </td>
-                  <td className="py-3 px-3 text-center">
+                  <td className="py-3 px-3 text-center whitespace-nowrap">
                     <button
                       type="button"
                       onClick={() => onSelectStudentForReport(s)}

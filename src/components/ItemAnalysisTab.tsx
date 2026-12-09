@@ -29,15 +29,19 @@ export default function ItemAnalysisTab({ result }: ItemAnalysisTabProps) {
   }, [result.topicStats, subFilter]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 min-w-0">
       {/* Bar Filter Subtes & Kondisi Soal */}
-      <div className="paper-card p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter Subtes">
+      <div className="paper-card p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div
+          className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 min-w-0"
+          role="group"
+          aria-label="Filter Subtes"
+        >
           <button
             type="button"
             aria-pressed={subFilter === 'ALL'}
             onClick={() => setSubFilter('ALL')}
-            className={`px-3.5 py-1.5 rounded-xl text-[12px] font-semibold transition ${
+            className={`px-3.5 py-1.5 rounded-xl text-[12px] font-semibold whitespace-nowrap shrink-0 transition ${
               subFilter === 'ALL' ? 'bg-[#EDF3FC] text-[#3D6AB8]' : 'bg-[#F1F5F9] text-[#475569] hover:bg-[#E3E9F0]'
             }`}
           >
@@ -52,7 +56,7 @@ export default function ItemAnalysisTab({ result }: ItemAnalysisTabProps) {
                 type="button"
                 aria-pressed={active}
                 onClick={() => setSubFilter(k)}
-                className={`px-3 py-1.5 rounded-xl text-[12px] font-semibold inline-flex items-center gap-1.5 transition ${
+                className={`px-3 py-1.5 rounded-xl text-[12px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition ${
                   active ? 'bg-[#EDF3FC] text-[#3D6AB8]' : 'bg-[#F1F5F9] text-[#475569] hover:bg-[#E3E9F0]'
                 }`}
               >
@@ -71,7 +75,7 @@ export default function ItemAnalysisTab({ result }: ItemAnalysisTabProps) {
           aria-label="Filter kategori soal"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as 'all' | 'anomalous' | 'hard' | 'essay')}
-          className="text-[12.5px] font-medium bg-[#F1F5F9] rounded-xl px-3.5 py-2 text-[#1F2937]"
+          className="w-full md:w-auto max-w-full min-w-0 truncate text-[12.5px] font-medium bg-[#F1F5F9] rounded-xl px-3.5 py-2 text-[#1F2937] shrink-0"
         >
           <option value="all">Semua Soal ({filteredItems.length})</option>
           <option value="anomalous">Anomali / Cek Kunci (r_pbis ≤ 0)</option>
@@ -81,13 +85,13 @@ export default function ItemAnalysisTab({ result }: ItemAnalysisTabProps) {
       </div>
 
       {/* Ringkasan Penguasaan Materi Kelas */}
-      <div className="paper-card p-5">
+      <div className="paper-card p-4 sm:p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
           <div>
             <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B]">
               Diagnostik Kelas
             </p>
-            <h2 className="font-editorial text-[16.5px] font-bold text-[#1F2937]">
+            <h2 className="font-editorial text-[16px] sm:text-[16.5px] font-bold text-[#1F2937]">
               Penguasaan Materi — {subFilter === 'ALL' ? 'Semua Subtes' : subFilter}
             </h2>
           </div>
@@ -96,7 +100,7 @@ export default function ItemAnalysisTab({ result }: ItemAnalysisTabProps) {
               <span className="w-2.5 h-2.5 rounded-full bg-[#5887D4]" /> Depok
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#94A3B8]" /> Semua Peserta
+              <span className="w-2.5 h-2.5 rounded-full bg-[#94A3B8]" /> Semua
             </span>
           </div>
         </div>
@@ -107,14 +111,14 @@ export default function ItemAnalysisTab({ result }: ItemAnalysisTabProps) {
             const pctDepok = t.avgAccDepok !== null ? Math.round(t.avgAccDepok * 100) : null;
             return (
               <div key={`${t.subtes}-${t.materi}`} className="paper-card-tint p-3.5">
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <div className="text-[13px] font-semibold text-[#1F2937]">
-                    <span className="text-[#3D6AB8] mr-1.5">[{t.subtes}]</span>
+                <div className="flex items-center justify-between gap-2 mb-2 min-w-0">
+                  <div className="text-[12.5px] sm:text-[13px] font-semibold text-[#1F2937] truncate min-w-0">
+                    <span className="text-[#3D6AB8] mr-1">[{t.subtes}]</span>
                     {t.materi}
-                    <span className="text-[#64748B] font-normal text-[12px] ml-1">({t.questionCount} soal)</span>
+                    <span className="text-[#64748B] font-normal text-[11.5px] ml-1">({t.questionCount})</span>
                   </div>
-                  <div className="text-[12px] font-semibold tabular-nums shrink-0">
-                    {pctDepok !== null && <span className="text-[#3D6AB8] mr-2">Depok {pctDepok}%</span>}
+                  <div className="text-[11.5px] sm:text-[12px] font-semibold tabular-nums shrink-0 whitespace-nowrap">
+                    {pctDepok !== null && <span className="text-[#3D6AB8] mr-2">Dpk {pctDepok}%</span>}
                     <span className="text-[#64748B]">All {pctAll}%</span>
                   </div>
                 </div>
@@ -136,19 +140,19 @@ export default function ItemAnalysisTab({ result }: ItemAnalysisTabProps) {
       {/* Tabel Audit Parameter Soal IRT */}
       <div className="paper-card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-[13px] text-left border-collapse">
+          <table className="w-full text-[12.5px] sm:text-[13px] text-left border-collapse">
             <thead>
-              <tr className="bg-[#F1F5F9] text-[#475569] text-[11.5px] uppercase tracking-wider">
-                <th scope="col" className="py-3 px-3 font-semibold">Soal / ID</th>
-                <th scope="col" className="py-3 px-2 font-semibold">Jenis</th>
-                <th scope="col" className="py-3 px-3 font-semibold">Materi & Sub Materi</th>
-                <th scope="col" className="py-3 px-2 text-right font-semibold">All</th>
-                <th scope="col" className="py-3 px-2 text-right font-semibold">Depok</th>
-                <th scope="col" className="py-3 px-2 text-right font-semibold">r_pbis</th>
-                <th scope="col" className="py-3 px-2 text-right font-semibold">a</th>
-                <th scope="col" className="py-3 px-2 text-right font-semibold">b</th>
-                <th scope="col" className="py-3 px-2 text-right font-semibold">c</th>
-                <th scope="col" className="py-3 px-3 text-center font-semibold">Audit</th>
+              <tr className="bg-[#F1F5F9] text-[#475569] text-[11px] uppercase tracking-wider">
+                <th scope="col" className="py-3 px-3 font-semibold whitespace-nowrap">Soal / ID</th>
+                <th scope="col" className="py-3 px-2 font-semibold whitespace-nowrap">Jenis</th>
+                <th scope="col" className="py-3 px-3 font-semibold min-w-[220px]">Materi & Sub Materi</th>
+                <th scope="col" className="py-3 px-2 text-right font-semibold whitespace-nowrap">All</th>
+                <th scope="col" className="py-3 px-2 text-right font-semibold whitespace-nowrap">Depok</th>
+                <th scope="col" className="py-3 px-2 text-right font-semibold whitespace-nowrap">r_pbis</th>
+                <th scope="col" className="py-3 px-2 text-right font-semibold whitespace-nowrap">a</th>
+                <th scope="col" className="py-3 px-2 text-right font-semibold whitespace-nowrap">b</th>
+                <th scope="col" className="py-3 px-2 text-right font-semibold whitespace-nowrap">c</th>
+                <th scope="col" className="py-3 px-3 text-center font-semibold whitespace-nowrap">Audit</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E3E9F0]/60 tabular-nums">
@@ -158,11 +162,11 @@ export default function ItemAnalysisTab({ result }: ItemAnalysisTabProps) {
                     <div className="font-bold text-[#1F2937]">
                       {it.subtes} #{it.noSubtes}
                     </div>
-                    <div className="text-[11.5px] text-[#64748B]">
+                    <div className="text-[11px] text-[#64748B]">
                       Raw #{it.noUrut} · ID {it.itemId}
                     </div>
                   </td>
-                  <td className="py-3 px-2">
+                  <td className="py-3 px-2 whitespace-nowrap">
                     <span
                       className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
                         it.cSource === 'essay_lock'
@@ -178,19 +182,19 @@ export default function ItemAnalysisTab({ result }: ItemAnalysisTabProps) {
                     <div className="text-[12px] text-[#475569]">{it.subMateri}</div>
                     <div className="text-[11.5px] text-[#64748B] line-clamp-2 mt-0.5">{it.objektif}</div>
                   </td>
-                  <td className="py-3 px-2 text-right text-[#475569]">{(it.pAll * 100).toFixed(1)}%</td>
-                  <td className="py-3 px-2 text-right font-semibold text-[#3D6AB8]">
+                  <td className="py-3 px-2 text-right text-[#475569] whitespace-nowrap">{(it.pAll * 100).toFixed(1)}%</td>
+                  <td className="py-3 px-2 text-right font-semibold text-[#3D6AB8] whitespace-nowrap">
                     {it.pDepok !== null ? `${(it.pDepok * 100).toFixed(1)}%` : '-'}
                   </td>
-                  <td className={`py-3 px-2 text-right font-semibold ${it.rPbis <= 0 ? 'text-[#9E2A2B]' : 'text-[#1F2937]'}`}>
+                  <td className={`py-3 px-2 text-right font-semibold whitespace-nowrap ${it.rPbis <= 0 ? 'text-[#9E2A2B]' : 'text-[#1F2937]'}`}>
                     {it.rPbis.toFixed(2)}
                   </td>
-                  <td className="py-3 px-2 text-right text-[#475569]">{it.a.toFixed(2)}</td>
-                  <td className="py-3 px-2 text-right text-[#475569]">
+                  <td className="py-3 px-2 text-right text-[#475569] whitespace-nowrap">{it.a.toFixed(2)}</td>
+                  <td className="py-3 px-2 text-right text-[#475569] whitespace-nowrap">
                     {it.b >= 0 ? `+${it.b.toFixed(2)}` : it.b.toFixed(2)}
                   </td>
-                  <td className="py-3 px-2 text-right text-[#64748B]">{it.c.toFixed(2)}</td>
-                  <td className="py-3 px-3 text-center">
+                  <td className="py-3 px-2 text-right text-[#64748B] whitespace-nowrap">{it.c.toFixed(2)}</td>
+                  <td className="py-3 px-3 text-center whitespace-nowrap">
                     {it.isAnomalous ? (
                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#FBECEC] text-[#9E2A2B]">
                         <AlertTriangle className="w-3.5 h-3.5" /> Cek Kunci
