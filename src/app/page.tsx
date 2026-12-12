@@ -40,6 +40,7 @@ export default function HomePage() {
   const [materialMap, setMaterialMap] = useState<MaterialMap>(() => new Map());
   const [depokRoster, setDepokRoster] = useState<DepokRosterEntry[]>([]);
   const [options, setOptions] = useState<EngineOptions>({
+    examMode: 'UTBK',
     preset: 'kesiapan',
     calibration: { ...PRESET_KESIAPAN },
     useRobustZ: true,

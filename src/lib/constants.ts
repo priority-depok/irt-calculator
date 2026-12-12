@@ -1,6 +1,24 @@
-export type SubtestKey = 'PU' | 'PPU' | 'PBM' | 'PK' | 'LBI' | 'LBE' | 'PM';
+export type ExamMode = 'UTBK' | 'TKA';
 
-export const SUBTEST_ORDER: SubtestKey[] = ['PU', 'PPU', 'PBM', 'PK', 'LBI', 'LBE', 'PM'];
+export type SubtestKey =
+  | 'PU'
+  | 'PPU'
+  | 'PBM'
+  | 'PK'
+  | 'LBI'
+  | 'LBE'
+  | 'PM'
+  | 'MTK'
+  | 'ING'
+  | 'IND';
+
+export const UTBK_SUBTEST_ORDER: SubtestKey[] = ['PU', 'PPU', 'PBM', 'PK', 'LBI', 'LBE', 'PM'];
+export const TKA_SUBTEST_ORDER: SubtestKey[] = ['MTK', 'ING', 'IND'];
+export const SUBTEST_ORDER: SubtestKey[] = UTBK_SUBTEST_ORDER;
+
+export function getSubtestOrder(mode: ExamMode): SubtestKey[] {
+  return mode === 'TKA' ? TKA_SUBTEST_ORDER : UTBK_SUBTEST_ORDER;
+}
 
 export const SUBTEST_LABELS: Record<SubtestKey, string> = {
   PU: 'Penalaran Umum (PU)',
@@ -10,6 +28,9 @@ export const SUBTEST_LABELS: Record<SubtestKey, string> = {
   LBI: 'Literasi dalam Bahasa Indonesia (LBI)',
   LBE: 'Literasi dalam Bahasa Inggris (LBE)',
   PM: 'Penalaran Matematika (PM)',
+  MTK: 'Matematika (TKA)',
+  ING: 'Bahasa Inggris (TKA)',
+  IND: 'Bahasa Indonesia (TKA)',
 };
 
 export interface JsbParam {
@@ -21,15 +42,22 @@ export interface JsbParam {
   officialSd: number;
 }
 
-// Konstanta Exact Mean & SD Johnson SB dari Statistik Resmi SNPMB UTBK 2026
+const JSB_PK: JsbParam  = { a: 2.27566, b: 1.30438, loc: 336.572, scale: 946.080, officialMean: 500, officialSd: 100.0 };
+const JSB_LBI: JsbParam = { a: 1.05428, b: 1.87841, loc: 183.929, scale: 851.365, officialMean: 500, officialSd: 100.0 };
+const JSB_LBE: JsbParam = { a: 1.07644, b: 1.12954, loc: 316.630, scale: 599.448, officialMean: 500, officialSd: 100.0 };
+
+// Konstanta Exact Mean & SD Johnson SB SNPMB 2026 (TKA: MTK->PK, ING->LBE, IND->LBI)
 export const JSB_SNPMB_2026: Record<SubtestKey, JsbParam> = {
   PU:  { a: 2.16454, b: 2.24102, loc: 269.157, scale: 812.688, officialMean: 500, officialSd: 71.52 },
   PPU: { a: 1.00535, b: 1.81218, loc: 192.883, scale: 822.928, officialMean: 500, officialSd: 100.0 },
   PBM: { a: 1.08035, b: 1.85147, loc: 190.449, scale: 844.395, officialMean: 500, officialSd: 100.0 },
-  PK:  { a: 2.27566, b: 1.30438, loc: 336.572, scale: 946.080, officialMean: 500, officialSd: 100.0 },
-  LBI: { a: 1.05428, b: 1.87841, loc: 183.929, scale: 851.365, officialMean: 500, officialSd: 100.0 },
-  LBE: { a: 1.07644, b: 1.12954, loc: 316.630, scale: 599.448, officialMean: 500, officialSd: 100.0 },
+  PK:  JSB_PK,
+  LBI: JSB_LBI,
+  LBE: JSB_LBE,
   PM:  { a: 1.51318, b: 1.71401, loc: 238.930, scale: 854.277, officialMean: 500, officialSd: 100.0 },
+  MTK: JSB_PK,
+  ING: JSB_LBE,
+  IND: JSB_LBI,
 };
 
 export interface SubtestCalibration {
@@ -39,7 +67,6 @@ export interface SubtestCalibration {
 
 export type CalibrationPresetKey = 'kesiapan' | 'proyeksi_a' | 'lokal' | 'custom';
 
-// Mode Proyeksi Hari-H (Opsi A — Kalibrasi Empiris 10 Alumni TO 2–5, Shrinkage 20%)
 export const PRESET_PROYEKSI_A: Record<SubtestKey, SubtestCalibration> = {
   PU:  { mu: 1.18, sigma: 1.35 },
   PPU: { mu: 0.68, sigma: 1.35 },
@@ -48,9 +75,11 @@ export const PRESET_PROYEKSI_A: Record<SubtestKey, SubtestCalibration> = {
   LBI: { mu: 0.49, sigma: 1.23 },
   LBE: { mu: 0.98, sigma: 1.27 },
   PM:  { mu: 0.63, sigma: 1.20 },
+  MTK: { mu: 1.31, sigma: 0.95 }, // Acuan PK
+  ING: { mu: 0.98, sigma: 1.27 }, // Acuan LBE
+  IND: { mu: 0.49, sigma: 1.23 }, // Acuan LBI
 };
 
-// Mode Kesiapan Saat Ini (TO Awal / Konservatif: mu - 0.30, sigma dibatasi <= 1.15)
 export const PRESET_KESIAPAN: Record<SubtestKey, SubtestCalibration> = {
   PU:  { mu: 0.88, sigma: 1.15 },
   PPU: { mu: 0.38, sigma: 1.15 },
@@ -59,9 +88,11 @@ export const PRESET_KESIAPAN: Record<SubtestKey, SubtestCalibration> = {
   LBI: { mu: 0.19, sigma: 1.15 },
   LBE: { mu: 0.68, sigma: 1.15 },
   PM:  { mu: 0.33, sigma: 1.15 },
+  MTK: { mu: 1.01, sigma: 0.95 }, // Acuan PK
+  ING: { mu: 0.68, sigma: 1.15 }, // Acuan LBE
+  IND: { mu: 0.19, sigma: 1.15 }, // Acuan LBI
 };
 
-// Mode Lokal Murni (Tanpa Pergeseran Populasi)
 export const PRESET_LOKAL: Record<SubtestKey, SubtestCalibration> = {
   PU:  { mu: 0.0, sigma: 1.0 },
   PPU: { mu: 0.0, sigma: 1.0 },
@@ -70,23 +101,29 @@ export const PRESET_LOKAL: Record<SubtestKey, SubtestCalibration> = {
   LBI: { mu: 0.0, sigma: 1.0 },
   LBE: { mu: 0.0, sigma: 1.0 },
   PM:  { mu: 0.0, sigma: 1.0 },
+  MTK: { mu: 0.0, sigma: 1.0 },
+  ING: { mu: 0.0, sigma: 1.0 },
+  IND: { mu: 0.0, sigma: 1.0 },
 };
 
 export interface RawItemHeader {
-  colIndex: number;   // 0-based index di array responses
-  noUrut: number;     // Nomor urut di file raw (1..160)
-  itemId: string;     // Angka ID bersih, misal "23782"
+  colIndex: number;
+  noUrut: number;
+  itemId: string;
+  sourceFile?: string;
+  detectedSubtes?: SubtestKey | null;
 }
 
 export interface RawStudentRow {
   accountName: string;
   cabang: string;
   totalBenar: number;
-  responses: number[]; // Array 1/0 panjang N_soal
+  responses: number[];
 }
 
 export interface ParsedRawDataset {
   fileName: string;
+  fileNames: string[];
   items: RawItemHeader[];
   students: RawStudentRow[];
 }
@@ -101,6 +138,8 @@ export interface MaterialRecord {
   objektif: string;
 }
 
+export type MaterialMap = Map<string, MaterialRecord>;
+
 export interface DepokRosterEntry {
   namaLengkap: string;
   akun: string;
@@ -108,12 +147,13 @@ export interface DepokRosterEntry {
 }
 
 export interface EngineOptions {
+  examMode: ExamMode;
   preset: CalibrationPresetKey;
   calibration: Record<SubtestKey, SubtestCalibration>;
   useRobustZ: boolean;
   dropNegativeRpbis: boolean;
   manualRanges: Record<SubtestKey, string>;
-  manualEssayNumbers: string; // Contoh: "55, 66, 75, 76"
+  manualEssayNumbers: string;
   packageTitle: string;
 }
 
@@ -183,6 +223,8 @@ export interface TopicStat {
 }
 
 export interface CalculationOutput {
+  examMode: ExamMode;
+  activeSubtests: SubtestKey[];
   packageTitle: string;
   totalParticipants: number;
   activeParticipants: number;

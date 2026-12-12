@@ -21,6 +21,8 @@ import {
   PRESET_PROYEKSI_A,
   ParsedRawDataset,
   SUBTEST_ORDER,
+  ExamMode,
+  getSubtestOrder,
 } from '@/lib/constants';
 import {
   buildDefaultManualRanges,
@@ -28,6 +30,8 @@ import {
   parseDepokRosterText,
   parseMaterialFile,
   parseRawResponseFile,
+  parseMultipleRawResponseFiles,
+  parseMultipleMaterialFiles,
 } from '@/lib/parsers';
 
 type MaterialMap = Map<string, MaterialRecord>;
@@ -59,7 +63,7 @@ export default function SetupPanel({
   onRunCalculation,
   onNotify,
 }: SetupPanelProps) {
-  const [materialFileName, setMaterialFileName] = useState<string>('');
+  const [materialFileNames, setMaterialFileNames] = useState<string[]>([]);
   const [rosterPaste, setRosterPaste] = useState<string>('');
   const dialogRef = useRef<HTMLDialogElement>(null);
   const dialogTitleId = useId();
@@ -72,35 +76,48 @@ export default function SetupPanel({
     if (e.target === dialogRef.current) closeSettingsModal();
   };
 
-  const handleRawUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const handleRawUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
     try {
-      const parsed = await parseRawResponseFile(file);
+      const parsed = await parseMultipleRawResponseFiles(files, options.examMode);
       onRawLoaded(parsed);
       onOptionsChange({
         ...options,
-        packageTitle: file.name.replace(/\.[^.]+$/, ''),
-        manualRanges: buildDefaultManualRanges(parsed.items.length),
+        packageTitle:
+          files.length === 1
+            ? files[0].name.replace(/\.[^.]+$/, '')
+            : options.examMode === 'TKA'
+            ? `TO TKA (${files.length} Mapel)`
+            : `UTBK Gabungan (${files.length} File)`,
+        manualRanges: buildDefaultManualRanges(parsed.items.length, options.examMode),
       });
-      onNotify('info', `Berhasil memuat ${parsed.students.length} siswa & ${parsed.items.length} soal.`);
+      onNotify(
+        'info',
+        `Memuat ${files.length} file raw: ${parsed.students.length} siswa unik · ${parsed.items.length} soal total.`
+      );
     } catch (err) {
       onNotify('error', err instanceof Error ? err.message : 'Gagal membaca file raw pengerjaan.');
     }
+    e.target.value = '';
   };
 
   const handleMaterialUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
     try {
-      const map = await parseMaterialFile(file);
-      setMaterialFileName(file.name);
-      onMaterialLoaded(map, file.name);
-      onNotify('info', `Berhasil memetakan ${map.size} ID soal dari Sebaran Materi.`);
+      const map = await parseMultipleMaterialFiles(files, options.examMode);
+      setMaterialFileNames(files.map((f) => f.name));
+      onMaterialLoaded(map, files.map((f) => f.name).join(', '));
+      onNotify('info', `Memetakan ${map.size} ID soal dari ${files.length} file Sebaran Materi.`);
     } catch (err) {
       onNotify('error', err instanceof Error ? err.message : 'Gagal membaca file Sebaran Materi.');
     }
+    e.target.value = '';
   };
+
 
   const handleRosterFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -136,8 +153,55 @@ export default function SetupPanel({
     onOptionsChange({ ...options, preset, calibration: nextCal });
   };
 
+  const activeSubtests = getSubtestOrder(options.examMode);
+
+  const handleExamModeChange = (mode: ExamMode) => {
+    if (mode === options.examMode) return;
+    const defaultTotal = mode === 'TKA' ? 85 : 160;
+    onOptionsChange({
+      ...options,
+      examMode: mode,
+      packageTitle: mode === 'TKA' ? 'TO TKA' : 'UTBK Try Out',
+      manualRanges: buildDefaultManualRanges(rawData ? rawData.items.length : defaultTotal, mode),
+    });
+    onNotify('info', `Mode diubah ke ${mode === 'TKA' ? 'TO TKA (MTK, ING, IND)' : 'UTBK-SNBT (7 Subtes)'}.`);
+  };
+
   return (
     <div className="space-y-4 min-w-0">
+            {/* Pilihan Mode Ujian: UTBK vs TKA */}
+      <div className="paper-card p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B]">Jenis Try Out</p>
+          <p className="text-[13px] text-[#475569]">
+            {options.examMode === 'TKA'
+              ? 'TO TKA (3 Mapel): Matematika (25), B. Inggris (30), B. Indonesia (30) · Kalibrasi acuan PK, LBE, LBI'
+              : 'UTBK-SNBT (7 Subtes): PU, PPU, PBM, PK, LBI, LBE, PM'}
+          </p>
+        </div>
+        <div className="grid grid-cols-2 sm:inline-flex bg-[#F1F5F9] p-1 rounded-xl shrink-0">
+          <button
+            type="button"
+            aria-pressed={options.examMode === 'UTBK'}
+            onClick={() => handleExamModeChange('UTBK')}
+            className={`px-3.5 py-2 rounded-lg text-[12.5px] font-semibold transition ${
+              options.examMode === 'UTBK' ? 'bg-[#FCFDFE] text-[#3D6AB8] shadow-xs' : 'text-[#475569]'
+            }`}
+          >
+            UTBK-SNBT (7)
+          </button>
+          <button
+            type="button"
+            aria-pressed={options.examMode === 'TKA'}
+            onClick={() => handleExamModeChange('TKA')}
+            className={`px-3.5 py-2 rounded-lg text-[12.5px] font-semibold transition ${
+              options.examMode === 'TKA' ? 'bg-[#FCFDFE] text-[#3D6AB8] shadow-xs' : 'text-[#475569]'
+            }`}
+          >
+            TO TKA (3 Mapel)
+          </button>
+        </div>
+      </div>
       {/* 3 Kartu Input Data */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* 1. File Raw Pengerjaan */}
@@ -159,7 +223,7 @@ export default function SetupPanel({
               <span className="text-[11.5px] text-[#64748B] mt-1 max-w-full truncate px-2">
                 {rawData ? rawData.fileName : 'Contoh: UTBK - TORIN 1.xlsx'}
               </span>
-              <input type="file" accept=".xlsx,.xls,.csv" onChange={handleRawUpload} className="sr-only" />
+              <input type="file" multiple accept=".xlsx,.xls,.csv" onChange={handleRawUpload} className="sr-only" />
             </label>
           </div>
           {rawData && (
@@ -189,9 +253,9 @@ export default function SetupPanel({
             <label className="flex flex-col items-center justify-center rounded-xl p-4 cursor-pointer transition bg-[#F1F5F9] hover:bg-[#E9F5EE] text-center min-w-0">
               <span className="text-[12.5px] font-semibold text-[#1D633B]">Pilih File Sebaran Materi</span>
               <span className="text-[11.5px] text-[#64748B] mt-1 max-w-full truncate px-2">
-                {materialFileName || 'Auto-map ID, Subtes, Essay & Materi'}
+                {materialFileNames || 'Auto-map ID, Subtes, Essay & Materi'}
               </span>
-              <input type="file" accept=".xlsx,.xls,.csv" onChange={handleMaterialUpload} className="sr-only" />
+              <input type="file" multiple accept=".xlsx,.xls,.csv" onChange={handleMaterialUpload} className="sr-only" />
             </label>
           </div>
           {materialMap.size > 0 ? (
@@ -399,7 +463,7 @@ export default function SetupPanel({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E3E9F0]/60">
-                  {SUBTEST_ORDER.map((sub) => (
+                  {activeSubtests.map((sub) => (
                     <tr key={sub}>
                       <td className="py-2 px-2.5 font-bold text-[#1F2937]">{sub}</td>
                       <td className="py-1.5 px-2">

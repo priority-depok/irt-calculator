@@ -1,15 +1,17 @@
 import * as XLSX from 'xlsx';
-type MaterialMap = Map<string, MaterialRecord>;
-type SheetRowObj = Record<string, unknown>;
 import {
   DepokRosterEntry,
-  MaterialRecord,
+  ExamMode,
+  MaterialMap,
   ParsedRawDataset,
   RawItemHeader,
   RawStudentRow,
-  SUBTEST_ORDER,
   SubtestKey,
+  TKA_SUBTEST_ORDER,
+  UTBK_SUBTEST_ORDER,
 } from './constants';
+
+type SheetRowObj = Record<string, unknown>;
 
 export function normalizeText(str: string): string {
   return String(str ?? '')
@@ -29,9 +31,17 @@ export function cleanItemId(raw: unknown): string {
   return match ? match[1] : s;
 }
 
-export function normalizeSubtestKey(raw: unknown): SubtestKey | null {
+export function normalizeSubtestKey(raw: unknown, examMode: ExamMode = 'UTBK'): SubtestKey | null {
   const s = normalizeText(String(raw ?? ''));
   if (!s) return null;
+
+  if (examMode === 'TKA') {
+    if (s === 'mtk' || s.includes('matematika') || s.includes('math') || s === 'pk') return 'MTK';
+    if (s === 'ing' || s.includes('inggris') || s.includes('english') || s === 'lbe') return 'ING';
+    if (s === 'ind' || s.includes('indonesia') || s.includes('indo') || s === 'lbi') return 'IND';
+    return null;
+  }
+
   if (s === 'pu' || s.includes('penalaran umum') || s.includes('(pu)')) return 'PU';
   if (s === 'ppu' || s.includes('pengetahuan dan pemahaman umum') || s.includes('pengetahuan & pemahaman umum') || s.includes('(ppu)')) return 'PPU';
   if (s === 'pbm' || s.includes('pemahaman bacaan') || s.includes('(pbm)')) return 'PBM';
@@ -43,21 +53,22 @@ export function normalizeSubtestKey(raw: unknown): SubtestKey | null {
 }
 
 /**
- * Parse File Raw Pengerjaan Siswa (format UTBK - TORIN 1.xlsx / CSV)
+ * Parse 1 File Raw Pengerjaan Siswa (format 1-0)
  */
-export async function parseRawResponseFile(file: File): Promise<ParsedRawDataset> {
+export async function parseRawResponseFile(
+  file: File,
+  examMode: ExamMode = 'UTBK'
+): Promise<ParsedRawDataset> {
   const buf = await file.arrayBuffer();
   const wb = XLSX.read(buf, { type: 'array' });
   const ws = wb.Sheets[wb.SheetNames[0]];
-  const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '' });
+  const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' }) as unknown[][];
 
   if (rows.length < 3) {
-    throw new Error('File raw pengerjaan terlalu pendek (minimal header, baris ID, dan data siswa).');
+    throw new Error(`File "${file.name}" terlalu pendek (minimal header, baris ID, dan data siswa).`);
   }
 
   const headerRow = rows[0].map((v) => String(v ?? '').trim());
-
-  // Deteksi indeks kolom Name, Lokasi Cabang, dan mulai kolom soal (kolom bernomor 1, 2, 3...)
   let nameCol = headerRow.findIndex((h) => ['name', 'nama', 'username', 'akun', 'peserta'].includes(h.toLowerCase()));
   if (nameCol < 0) nameCol = 0;
 
@@ -71,21 +82,27 @@ export async function parseRawResponseFile(file: File): Promise<ParsedRawDataset
   });
 
   if (itemCols.length === 0) {
-    throw new Error('Tidak ditemukan kolom nomor soal (1, 2, 3, ...) pada baris pertama file raw.');
+    throw new Error(`Tidak ditemukan kolom nomor soal (1, 2, 3, ...) pada file "${file.name}".`);
   }
 
-  // Cek apakah baris ke-2 berisi "ID: xxxxx"
   const row1 = rows[1] || [];
   const hasIdRow = itemCols.slice(0, 5).some((c) => {
     const val = String(row1[c.sheetCol] ?? '').trim();
-    return val.toLowerCase().includes('id') || (Number(val) > 100);
+    return val.toLowerCase().includes('id') || Number(val) > 100;
   });
+
+  // Coba deteksi subtes dari nama file atau nama sheet (sangat berguna untuk file TKA terpisah per mapel)
+  const detectedFromName =
+    normalizeSubtestKey(file.name.replace(/\.[^.]+$/, ''), examMode) ??
+    normalizeSubtestKey(wb.SheetNames[0], examMode);
 
   const dataStartRow = hasIdRow ? 2 : 1;
   const items: RawItemHeader[] = itemCols.map((c, colIndex) => ({
     colIndex,
     noUrut: c.noUrut,
-    itemId: hasIdRow ? cleanItemId(row1[c.sheetCol]) : String(c.noUrut),
+    itemId: hasIdRow ? cleanItemId(row1[c.sheetCol]) : `${file.name}_${c.noUrut}`,
+    sourceFile: file.name,
+    detectedSubtes: detectedFromName,
   }));
 
   const students: RawStudentRow[] = [];
@@ -99,8 +116,7 @@ export async function parseRawResponseFile(file: File): Promise<ParsedRawDataset
     const responses: number[] = new Array(itemCols.length);
     let totalBenar = 0;
     for (let j = 0; j < itemCols.length; j++) {
-      const rawVal = row[itemCols[j].sheetCol];
-      const num = Number(rawVal) === 1 ? 1 : 0;
+      const num = Number(row[itemCols[j].sheetCol]) === 1 ? 1 : 0;
       responses[j] = num;
       totalBenar += num;
     }
@@ -108,31 +124,115 @@ export async function parseRawResponseFile(file: File): Promise<ParsedRawDataset
   }
 
   if (students.length === 0) {
-    throw new Error('Tidak ada baris siswa yang terbaca dari file raw.');
+    throw new Error(`Tidak ada baris siswa yang terbaca dari file "${file.name}".`);
   }
 
   return {
     fileName: file.name,
+    fileNames: [file.name],
     items,
     students,
   };
 }
 
 /**
- * Parse File Sebaran Materi (multi-sheet PU..PM atau single sheet gabungan)
+ * Parse & Gabungkan Banyak File Raw (1-0) Sekaligus
+ * Siswa digabungkan berdasarkan akun (normalisasi); soal dari semua file disusun berurutan.
  */
-export async function parseMaterialFile(file: File): Promise<MaterialMap> {
+export async function parseMultipleRawResponseFiles(
+  files: File[],
+  examMode: ExamMode = 'UTBK'
+): Promise<ParsedRawDataset> {
+  if (files.length === 0) {
+    throw new Error('Tidak ada file raw yang dipilih.');
+  }
+  if (files.length === 1) {
+    return parseRawResponseFile(files[0], examMode);
+  }
+
+  const parsedList: ParsedRawDataset[] = [];
+  for (const f of files) {
+    parsedList.push(await parseRawResponseFile(f, examMode));
+  }
+
+  // Gabungkan semua item dengan colIndex & noUrut berurutan
+  const mergedItems: RawItemHeader[] = [];
+  const fileOffsets: number[] = [];
+  let cursor = 0;
+  for (const ds of parsedList) {
+    fileOffsets.push(cursor);
+    for (const it of ds.items) {
+      mergedItems.push({
+        colIndex: cursor,
+        noUrut: cursor + 1,
+        itemId: it.itemId,
+        sourceFile: it.sourceFile,
+        detectedSubtes: it.detectedSubtes,
+      });
+      cursor++;
+    }
+  }
+  const totalMergedItems = mergedItems.length;
+
+  // Gabungkan seluruh siswa berdasarkan normalized account key
+  const studentMap = new Map<string, RawStudentRow>();
+  parsedList.forEach((ds, fIdx) => {
+    const offset = fileOffsets[fIdx];
+    for (const st of ds.students) {
+      const key = normalizeAccountKey(st.accountName) || normalizeText(st.accountName);
+      let entry = studentMap.get(key);
+      if (!entry) {
+        entry = {
+          accountName: st.accountName,
+          cabang: st.cabang,
+          totalBenar: 0,
+          responses: new Array<number>(totalMergedItems).fill(0),
+        };
+        studentMap.set(key, entry);
+      } else if (entry.cabang === '-' && st.cabang !== '-') {
+        entry.cabang = st.cabang;
+      }
+
+      for (let j = 0; j < st.responses.length; j++) {
+        entry.responses[offset + j] = st.responses[j];
+      }
+    }
+  });
+
+  // Hitung ulang totalBenar gabungan
+  const mergedStudents = Array.from(studentMap.values()).map((st) => {
+    let sum = 0;
+    for (let j = 0; j < st.responses.length; j++) sum += st.responses[j];
+    return { ...st, totalBenar: sum };
+  });
+
+  const fileNames = parsedList.map((d) => d.fileName);
+  return {
+    fileName: `${fileNames.length} file (${fileNames[0]} + ${fileNames.length - 1} lainnya)`,
+    fileNames,
+    items: mergedItems,
+    students: mergedStudents,
+  };
+}
+
+/**
+ * Parse 1 File Sebaran Materi
+ */
+export async function parseMaterialFile(
+  file: File,
+  examMode: ExamMode = 'UTBK'
+): Promise<MaterialMap> {
   const buf = await file.arrayBuffer();
   const wb = XLSX.read(buf, { type: 'array' });
   const map: MaterialMap = new Map();
+  const fileSubtestFallback = normalizeSubtestKey(file.name.replace(/\.[^.]+$/, ''), examMode);
 
   for (const sheetName of wb.SheetNames) {
-    const sheetSubtestFallback = normalizeSubtestKey(sheetName);
+    const sheetSubtestFallback = normalizeSubtestKey(sheetName, examMode) ?? fileSubtestFallback;
     const ws = wb.Sheets[sheetName];
     const jsonRows = XLSX.utils.sheet_to_json(ws, { defval: '' }) as SheetRowObj[];
 
     for (const rawObj of jsonRows) {
-      // Normalisasi nama kolom
       const norm: Record<string, unknown> = {};
       Object.entries(rawObj).forEach(([k, v]) => {
         norm[normalizeText(k)] = v;
@@ -142,11 +242,14 @@ export async function parseMaterialFile(file: File): Promise<MaterialMap> {
       const itemId = cleanItemId(idRaw);
       if (!itemId) continue;
 
-      const subtes = normalizeSubtestKey(norm['subtes'] ?? norm['sub test']) ?? sheetSubtestFallback;
+      const subtes =
+        normalizeSubtestKey(norm['subtes'] ?? norm['sub test'] ?? norm['mapel'] ?? norm['mata pelajaran'], examMode) ??
+        sheetSubtestFallback;
       if (!subtes) continue;
 
       const noSubtes = Number(norm['no'] ?? norm['nomor'] ?? 0) || 0;
-      const jenisSoal = String(norm['jenis soal'] ?? norm['jenis'] ?? norm['tipe soal'] ?? 'Pilihan Ganda').trim() || 'Pilihan Ganda';
+      const jenisSoal =
+        String(norm['jenis soal'] ?? norm['jenis'] ?? norm['tipe soal'] ?? 'Pilihan Ganda').trim() || 'Pilihan Ganda';
       const materi = String(norm['materi'] ?? '-').trim() || '-';
       const subMateri = String(norm['sub materi'] ?? norm['submateri'] ?? '-').trim() || '-';
       const objektif = String(norm['objektif soal'] ?? norm['objektif'] ?? norm['indikator'] ?? '-').trim() || '-';
@@ -167,19 +270,33 @@ export async function parseMaterialFile(file: File): Promise<MaterialMap> {
 }
 
 /**
+ * Parse & Gabungkan Banyak File Sebaran Materi Sekaligus
+ */
+export async function parseMultipleMaterialFiles(
+  files: File[],
+  examMode: ExamMode = 'UTBK'
+): Promise<MaterialMap> {
+  const combined: MaterialMap = new Map();
+  for (const f of files) {
+    const part = await parseMaterialFile(f, examMode);
+    part.forEach((val, key) => combined.set(key, val));
+  }
+  return combined;
+}
+
+/**
  * Parse Daftar Siswa Depok dari File Excel/CSV
- * Mendukung variasi header: Nama/Nama Siswa, Akun/Username/Nama Akun, dan opsional Kelas
  */
 export async function parseDepokRosterFile(file: File): Promise<DepokRosterEntry[]> {
   const buf = await file.arrayBuffer();
   const wb = XLSX.read(buf, { type: 'array' });
   const ws = wb.Sheets[wb.SheetNames[0]];
-  const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, defval: '' });
+  const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' }) as unknown[][];
   return parseRosterMatrix(rows);
 }
 
 /**
- * Parse Daftar Siswa Depok dari paste teks (TSV dari Excel/Sheets atau CSV)
+ * Parse Daftar Siswa Depok dari paste teks
  */
 export function parseDepokRosterText(text: string): DepokRosterEntry[] {
   const lines = text
@@ -201,12 +318,7 @@ function parseRosterMatrix(rows: unknown[][]): DepokRosterEntry[] {
   const firstRow = rows[0].map((v) => normalizeText(String(v ?? '')));
 
   const isHeader = firstRow.some(
-    (c) =>
-      c.includes('nama') ||
-      c.includes('akun') ||
-      c.includes('username') ||
-      c.includes('name') ||
-      c.includes('siswa')
+    (c) => c.includes('nama') || c.includes('akun') || c.includes('username') || c.includes('name') || c.includes('siswa')
   );
 
   let namaIdx = 0;
@@ -257,9 +369,6 @@ function parseRosterMatrix(rows: unknown[][]): DepokRosterEntry[] {
   return result;
 }
 
-/**
- * Parse rentang nomor soal manual, misal "1-30" atau "1-10, 15, 20-25"
- */
 export function parseNumberRanges(rangeStr: string): number[] {
   const nums = new Set<number>();
   const parts = String(rangeStr ?? '')
@@ -283,36 +392,62 @@ export function parseNumberRanges(rangeStr: string): number[] {
 }
 
 /**
- * Default pembagian standar 160 soal (30, 20, 20, 20, 30, 20, 20)
+ * Default pembagian nomor soal (UTBK: 30/20/20/20/30/20/20 = 160 | TKA: 25/30/30 = 85)
  */
-export function buildDefaultManualRanges(totalItems: number): Record<SubtestKey, string> {
-  if (totalItems === 160) {
-    return {
-      PU: '1-30',
-      PPU: '31-50',
-      PBM: '51-70',
-      PK: '71-90',
-      LBI: '91-120',
-      LBE: '121-140',
-      PM: '141-160',
-    };
+export function buildDefaultManualRanges(
+  totalItems: number,
+  examMode: ExamMode = 'UTBK'
+): Record<SubtestKey, string> {
+  const out: Record<SubtestKey, string> = {
+    PU: '', PPU: '', PBM: '', PK: '', LBI: '', LBE: '', PM: '',
+    MTK: '', ING: '', IND: '',
+  };
+
+  if (examMode === 'TKA') {
+    if (totalItems === 85) {
+      out.MTK = '1-25';
+      out.ING = '26-55';
+      out.IND = '56-85';
+      return out;
+    }
+    const weights = [25, 30, 30];
+    let cursor = 1;
+    TKA_SUBTEST_ORDER.forEach((key, idx) => {
+      const count =
+        idx === TKA_SUBTEST_ORDER.length - 1
+          ? Math.max(0, totalItems - cursor + 1)
+          : Math.round((weights[idx] / 85) * totalItems);
+      if (count > 0 && cursor <= totalItems) {
+        const end = Math.min(totalItems, cursor + count - 1);
+        out[key] = `${cursor}-${end}`;
+        cursor = end + 1;
+      }
+    });
+    return out;
   }
-  // Pembagian proporsional jika jumlah soal berbeda
+
+  if (totalItems === 160) {
+    out.PU = '1-30';
+    out.PPU = '31-50';
+    out.PBM = '51-70';
+    out.PK = '71-90';
+    out.LBI = '91-120';
+    out.LBE = '121-140';
+    out.PM = '141-160';
+    return out;
+  }
+
   const weights = [30, 20, 20, 20, 30, 20, 20];
-  const sumW = 160;
-  const out = {} as Record<SubtestKey, string>;
   let cursor = 1;
-  SUBTEST_ORDER.forEach((key, idx) => {
+  UTBK_SUBTEST_ORDER.forEach((key, idx) => {
     const count =
-      idx === SUBTEST_ORDER.length - 1
+      idx === UTBK_SUBTEST_ORDER.length - 1
         ? Math.max(0, totalItems - cursor + 1)
-        : Math.round((weights[idx] / sumW) * totalItems);
+        : Math.round((weights[idx] / 160) * totalItems);
     if (count > 0 && cursor <= totalItems) {
       const end = Math.min(totalItems, cursor + count - 1);
       out[key] = `${cursor}-${end}`;
       cursor = end + 1;
-    } else {
-      out[key] = '';
     }
   });
   return out;

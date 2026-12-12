@@ -9,7 +9,7 @@ interface ItemAnalysisTabProps {
 }
 
 export default function ItemAnalysisTab({ result }: ItemAnalysisTabProps) {
-  const [subFilter, setSubFilter] = useState<SubtestKey | 'ALL'>('PU');
+  const [subFilter, setSubFilter] = useState<SubtestKey | 'ALL'>('ALL');
   const [statusFilter, setStatusFilter] = useState<'all' | 'anomalous' | 'hard' | 'essay'>('all');
 
   const filteredItems = useMemo(() => {
@@ -47,7 +47,7 @@ export default function ItemAnalysisTab({ result }: ItemAnalysisTabProps) {
           >
             Semua
           </button>
-          {SUBTEST_ORDER.map((k) => {
+          {result.activeSubtests.map((k) => {
             const active = subFilter === k;
             const anom = result.subtestSummary[k].anomalousCount;
             return (

@@ -147,7 +147,7 @@ export default function RankingTab({ result, onSelectStudentForReport }: Ranking
               className="w-full sm:w-auto max-w-full min-w-0 truncate text-[12.5px] font-medium bg-[#F1F5F9] rounded-xl px-3 py-2 text-[#1F2937]"
             >
               <option value="avg">Urut: Rata-rata Skor</option>
-              {SUBTEST_ORDER.map((k) => (
+              {result.activeSubtests.map((k) => (
                 <option key={k} value={k}>
                   Urut: Skor {k}
                 </option>
@@ -201,7 +201,7 @@ export default function RankingTab({ result, onSelectStudentForReport }: Ranking
                 <th scope="col" className="py-3 px-3 font-semibold whitespace-nowrap">Nama Siswa</th>
                 <th scope="col" className="py-3 px-2 font-semibold whitespace-nowrap">Kelas</th>
                 <th scope="col" className="py-3 px-2 text-center font-semibold whitespace-nowrap">Benar</th>
-                {SUBTEST_ORDER.map((k) => (
+                {result.activeSubtests.map((k) => (
                   <th key={k} scope="col" className="py-3 px-2 text-right font-semibold whitespace-nowrap">{k}</th>
                 ))}
                 <th scope="col" className="py-3 px-3 text-right font-semibold text-[#3D6AB8] whitespace-nowrap">Rata²</th>
@@ -230,7 +230,7 @@ export default function RankingTab({ result, onSelectStudentForReport }: Ranking
                   <td className="py-3 px-2 text-center text-[#475569] whitespace-nowrap">
                     {s.totalBenar}/{s.totalSoal}
                   </td>
-                  {SUBTEST_ORDER.map((k) => (
+                  {result.activeSubtests.map((k) => (
                     <td key={k} className="py-3 px-2 text-right text-[#475569] whitespace-nowrap">
                       {s.subtests[k].score.toFixed(1)}
                     </td>

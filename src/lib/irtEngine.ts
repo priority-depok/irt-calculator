@@ -4,25 +4,24 @@ import {
   EngineOptions,
   ItemAnalysisResult,
   JSB_SNPMB_2026,
-  MaterialRecord,
+  MaterialMap,
   ParsedRawDataset,
-  SUBTEST_ORDER,
   StudentResult,
   StudentSubtestResult,
   SubtestKey,
+  TKA_SUBTEST_ORDER,
   TopicStat,
+  UTBK_SUBTEST_ORDER,
+  getSubtestOrder,
 } from './constants';
 import { normalizeAccountKey, normalizeText, parseNumberRanges } from './parsers';
 
-// ============================================================
-// Utilitas Matematika & Statistik (Zero External Math Deps)
-// ============================================================
+const ALL_SUBTESTS: SubtestKey[] = [...UTBK_SUBTEST_ORDER, ...TKA_SUBTEST_ORDER];
 
 function normPdf(x: number): number {
   return Math.exp(-0.5 * x * x) / Math.sqrt(2 * Math.PI);
 }
 
-// Acklam's rational approximation untuk Inverse Normal CDF (probit)
 function normPpf(p: number): number {
   const pc = Math.min(Math.max(p, 1e-7), 1 - 1e-7);
   const a = [-3.969683028665376e1, 2.209460984245205e2, -2.759285104469687e2, 1.38357751867269e2, -3.066479806614716e1, 2.506628277459239];
@@ -105,10 +104,6 @@ export function zNasToJsbScore(zNas: number, subtes: SubtestKey): number {
   return p.loc + p.scale / (1 + Math.exp(expArg));
 }
 
-// ============================================================
-// Pencocokan Akun Depok (Exact -> Normalized -> Contains)
-// ============================================================
-
 function matchDepokRoster(
   rawStudents: ParsedRawDataset['students'],
   roster: DepokRosterEntry[]
@@ -120,7 +115,6 @@ function matchDepokRoster(
   const unmatchedRoster: DepokRosterEntry[] = [];
 
   if (roster.length === 0) {
-    // Jika daftar Depok belum diisi, fallback otomatis cek kolom Lokasi Cabang === "DEPOK"
     rawStudents.forEach((st, idx) => {
       if (normalizeText(st.cabang).includes('depok')) {
         matchedByRawIdx.set(idx, {
@@ -150,7 +144,6 @@ function matchDepokRoster(
     const candidates = [entry.akun, entry.namaLengkap].filter(Boolean);
     let foundIdx = -1;
 
-    // 1. Exact lowercase trim match
     for (const cand of candidates) {
       const hit = exactMap.get(normalizeText(cand))?.find((i) => !usedRawIdx.has(i));
       if (hit !== undefined) {
@@ -159,7 +152,6 @@ function matchDepokRoster(
       }
     }
 
-    // 2. Alphanumeric normalized match (mengabaikan underscore/spasi/tanda baca)
     if (foundIdx < 0) {
       for (const cand of candidates) {
         const hit = normKeyMap.get(normalizeAccountKey(cand))?.find((i) => !usedRawIdx.has(i));
@@ -170,7 +162,6 @@ function matchDepokRoster(
       }
     }
 
-    // 3. Partial contains fallback (minimal 5 karakter agar tidak salah cocok)
     if (foundIdx < 0) {
       for (const cand of candidates) {
         const k = normalizeAccountKey(cand);
@@ -198,38 +189,48 @@ function matchDepokRoster(
   return { matchedByRawIdx, unmatchedRoster };
 }
 
-// ============================================================
-// Mesin Utama IRT 3PL (MMLE-EM + EAP 61-titik + Person-Fit l_z)
-// ============================================================
-
 export function runIrtPipeline(
   raw: ParsedRawDataset,
-  materialMap: Map<string, MaterialRecord>,
+  materialMap: MaterialMap,
   depokRoster: DepokRosterEntry[],
   options: EngineOptions
 ): CalculationOutput {
+  const activeSubtests = getSubtestOrder(options.examMode);
+  const activeSet = new Set<SubtestKey>(activeSubtests);
   const nStudents = raw.students.length;
   const nItems = raw.items.length;
 
-  // 1. Cocokkan daftar siswa Depok
   const { matchedByRawIdx, unmatchedRoster } = matchDepokRoster(raw.students, depokRoster);
   const depokRawIndices = new Set<number>(matchedByRawIdx.keys());
 
-  // 2. Petakan setiap soal ke subtes (prioritas: Sebaran Materi by ID -> fallback Rentang Manual)
   const manualNoToSubtes = new Map<number, SubtestKey>();
-  SUBTEST_ORDER.forEach((subKey) => {
+  activeSubtests.forEach((subKey) => {
     const nums = parseNumberRanges(options.manualRanges[subKey] || '');
     nums.forEach((no) => manualNoToSubtes.set(no, subKey));
   });
   const manualEssaySet = new Set<number>(parseNumberRanges(options.manualEssayNumbers || ''));
 
-  const subtestItemColIndices: Record<SubtestKey, number[]> = {
-    PU: [], PPU: [], PBM: [], PK: [], LBI: [], LBE: [], PM: [],
-  };
+  const subtestItemColIndices = {} as Record<SubtestKey, number[]>;
+  const studentSubtestMap = {} as Record<SubtestKey, StudentSubtestResult[]>;
+  const subtestSummary = {} as CalculationOutput['subtestSummary'];
+  ALL_SUBTESTS.forEach((k) => {
+    subtestItemColIndices[k] = [];
+    studentSubtestMap[k] = raw.students.map(() => ({
+      benar: 0, totalSoal: 0, theta: 0, zLocal: 0, zNational: 0, score: 0,
+    }));
+    subtestSummary[k] = {
+      questionCount: 0, anomalousCount: 0, medianAll: 0, meanAll: 0,
+      medianDepok: null, meanDepok: null, maxAll: 0,
+    };
+  });
 
+  // Prioritas pemetaan subtes: 1) Sebaran Materi (by ID), 2) Deteksi Nama File (TKA terpisah), 3) Rentang Manual
   const itemMeta = raw.items.map((hdr) => {
     const mat = materialMap.get(hdr.itemId);
-    const subtes = mat?.subtes ?? manualNoToSubtes.get(hdr.noUrut) ?? null;
+    const matSubtes = mat?.subtes && activeSet.has(mat.subtes) ? mat.subtes : null;
+    const fileSubtes = hdr.detectedSubtes && activeSet.has(hdr.detectedSubtes) ? hdr.detectedSubtes : null;
+    const subtes = matSubtes ?? fileSubtes ?? manualNoToSubtes.get(hdr.noUrut) ?? null;
+
     const isManualEssay = manualEssaySet.has(hdr.noUrut);
     const jenisSoal = isManualEssay ? 'Essay' : mat?.jenisSoal ?? 'Pilihan Ganda';
     if (subtes) {
@@ -246,8 +247,7 @@ export function runIrtPipeline(
     };
   });
 
-  // Hitung nomor urut lokal dalam subtes jika belum ada dari Sebaran Materi
-  SUBTEST_ORDER.forEach((subKey) => {
+  activeSubtests.forEach((subKey) => {
     subtestItemColIndices[subKey].forEach((colIdx, idx) => {
       if (!itemMeta[colIdx].noSubtes) {
         itemMeta[colIdx].noSubtes = idx + 1;
@@ -255,12 +255,10 @@ export function runIrtPipeline(
     });
   });
 
-  // 3. Filter peserta aktif (Total Benar > 0)
   const totalBenarAll = raw.students.map((s) => s.totalBenar);
   const activeMask = totalBenarAll.map((t) => t > 0);
   const activeCount = activeMask.filter(Boolean).length;
 
-  // Grid kuadratur EM (41 titik) & EAP (61 titik)
   const D = 1.7;
   const grid41 = Array.from({ length: 41 }, (_, k) => -4 + (8 * k) / 40);
   const rawW41 = grid41.map(normPdf);
@@ -273,54 +271,32 @@ export function runIrtPipeline(
   const g61 = rawW61.map((w) => w / sumW61);
 
   const itemResults: ItemAnalysisResult[] = [];
-  const studentSubtestMap: Record<SubtestKey, StudentSubtestResult[]> = {
-    PU: [], PPU: [], PBM: [], PK: [], LBI: [], LBE: [], PM: [],
-  };
-  const subtestSummary = {} as CalculationOutput['subtestSummary'];
-
-  // Untuk akumulasi Person-Fit l_z lintas seluruh soal valid
   const l0Acc = new Float64Array(nStudents);
   const eL0Acc = new Float64Array(nStudents);
   const vL0Acc = new Float64Array(nStudents);
   const validItemColsGlobal: { colIndex: number; pAll: number }[] = [];
 
-  // 4. Jalankan IRT 3PL terpisah per subtes
-  for (const subKey of SUBTEST_ORDER) {
+  for (const subKey of activeSubtests) {
     const cols = subtestItemColIndices[subKey];
     const m = cols.length;
+    if (m === 0) continue;
 
-    if (m === 0) {
-      studentSubtestMap[subKey] = raw.students.map(() => ({
-        benar: 0, totalSoal: 0, theta: 0, zLocal: 0, zNational: 0, score: 0,
-      }));
-      subtestSummary[subKey] = {
-        questionCount: 0, anomalousCount: 0, medianAll: 0, meanAll: 0,
-        medianDepok: null, meanDepok: null, maxAll: 0,
-      };
-      continue;
-    }
-
-    // Hitung jumlah benar subtes per siswa
     const subSum = raw.students.map((st) => {
       let s = 0;
       for (let j = 0; j < m; j++) s += st.responses[cols[j]];
       return s;
     });
 
-    // Sampel kalibrasi soal: siswa aktif dan mengerjakan subtes ini (subSum > 0)
     const calIndices: number[] = [];
     for (let i = 0; i < nStudents; i++) {
       if (activeMask[i] && subSum[i] > 0) calIndices.push(i);
     }
-    const nCal = calIndices.length;
-
-    // Jika terlalu sedikit peserta (< 5), fallback ke semua peserta aktif
-    const effCalIndices = nCal >= 5 ? calIndices : raw.students.map((_, i) => i).filter((i) => activeMask[i]);
+    const effCalIndices =
+      calIndices.length >= 5 ? calIndices : raw.students.map((_, i) => i).filter((i) => activeMask[i]);
     const totCal = effCalIndices.map((i) => totalBenarAll[i]);
     const q15Cutoff = quantile(totCal, 0.15);
     const low15Indices = effCalIndices.filter((i) => totalBenarAll[i] <= q15Cutoff);
 
-    // Hitung statistik klasik tiap soal + parameter awal (a, b, c)
     const pAllArr = new Array<number>(m);
     const pDepokArr = new Array<number | null>(m);
     const pLowArr = new Array<number>(m);
@@ -352,7 +328,6 @@ export function runIrtPipeline(
       const rPb = pearsonCorr(itemRespCal, restTotal);
       rPbisArr[j] = rPb;
 
-      // Penentuan Parameter c (Essay terkunci 0, Kompleks 0.05, PG Empirical Bounded-c)
       const jenisLower = itemMeta[cIdx].jenisSoal.toLowerCase();
       let cj = 0;
       let cSrc: ItemAnalysisResult['cSource'] = 'empirical_bounded';
@@ -364,15 +339,12 @@ export function runIrtPipeline(
         cSrc = 'kompleks_lock';
       } else {
         cj = pLow < 0.06 ? 0.02 : clamp(pLow * 0.75, 0.02, 0.20);
-        if (pAll <= cj + 0.02) {
-          cj = Math.max(0.0, pAll * 0.5);
-        }
+        if (pAll <= cj + 0.02) cj = Math.max(0.0, pAll * 0.5);
         cSrc = 'empirical_bounded';
       }
       cVec[j] = cj;
       cSourceArr[j] = cSrc;
 
-      // Inisialisasi Lord untuk a dan b
       const pStar = clamp((pAll - cj) / Math.max(1 - cj, 1e-6), 0.03, 0.97);
       bVec[j] = clamp(-normPpf(pStar), -2.8, 2.8);
 
@@ -381,39 +353,31 @@ export function runIrtPipeline(
       aVec[j] = rPb <= 0 ? 0.15 : clamp(rBis / Math.sqrt(1 - rBis * rBis), 0.15, 2.2);
     }
 
-    // Indeks soal yang ikut dalam estimasi EM & EAP
     const usedLocalIdx: number[] = [];
     for (let j = 0; j < m; j++) {
-      if (!options.dropNegativeRpbis || rPbisArr[j] > 0) {
-        usedLocalIdx.push(j);
-      }
+      if (!options.dropNegativeRpbis || rPbisArr[j] > 0) usedLocalIdx.push(j);
     }
     if (usedLocalIdx.length === 0) {
       for (let j = 0; j < m; j++) usedLocalIdx.push(j);
     }
 
-    // Iterasi MMLE-EM (10 iterasi dengan Bayesian prior ringan pada log(a) dan b)
     const nEm = 10;
     const nGrid = grid41.length;
 
     for (let iter = 0; iter < nEm; iter++) {
-      // Precompute logP & logQ pada grid41 untuk soal terpakai
       const logP = usedLocalIdx.map((j) =>
         grid41.map((th) => {
           const z = clamp(D * aVec[j] * (th - bVec[j]), -20, 20);
-          const p = clamp(cVec[j] + (1 - cVec[j]) / (1 + Math.exp(-z)), 1e-9, 1 - 1e-9);
-          return Math.log(p);
+          return Math.log(clamp(cVec[j] + (1 - cVec[j]) / (1 + Math.exp(-z)), 1e-9, 1 - 1e-9));
         })
       );
       const logQ = usedLocalIdx.map((j) =>
         grid41.map((th) => {
           const z = clamp(D * aVec[j] * (th - bVec[j]), -20, 20);
-          const p = clamp(cVec[j] + (1 - cVec[j]) / (1 + Math.exp(-z)), 1e-9, 1 - 1e-9);
-          return Math.log(1 - p);
+          return Math.log(1 - clamp(cVec[j] + (1 - cVec[j]) / (1 + Math.exp(-z)), 1e-9, 1 - 1e-9));
         })
       );
 
-      // E-step: akumulasi N_k dan R_jk
       const Nk = new Float64Array(nGrid);
       const Rjk = Array.from({ length: m }, () => new Float64Array(nGrid));
       const postBuf = new Float64Array(nGrid);
@@ -447,9 +411,8 @@ export function runIrtPipeline(
         }
       }
 
-      // M-step: 4 langkah Fisher-scoring damped Newton per soal
       for (const j of usedLocalIdx) {
-        if (rPbisArr[j] <= 0) continue; // Biarkan floor a=0.15 untuk soal anomali
+        if (rPbisArr[j] <= 0) continue;
         let aj = aVec[j];
         let bj = bVec[j];
         const cj = cVec[j];
@@ -471,7 +434,6 @@ export function runIrtPipeline(
             const denom = pj * (1 - pj);
             const factor = dpDz / denom;
             const resid = rj[k] - Nk[k] * pj;
-
             const dzDa = D * (th - bj);
             const dzDb = -D * aj;
 
@@ -497,19 +459,16 @@ export function runIrtPipeline(
       }
     }
 
-    // EAP 61-titik untuk seluruh siswa pada subtes ini
     const logP61 = usedLocalIdx.map((j) =>
       grid61.map((th) => {
         const z = clamp(D * aVec[j] * (th - bVec[j]), -20, 20);
-        const p = clamp(cVec[j] + (1 - cVec[j]) / (1 + Math.exp(-z)), 1e-9, 1 - 1e-9);
-        return Math.log(p);
+        return Math.log(clamp(cVec[j] + (1 - cVec[j]) / (1 + Math.exp(-z)), 1e-9, 1 - 1e-9));
       })
     );
     const logQ61 = usedLocalIdx.map((j) =>
       grid61.map((th) => {
         const z = clamp(D * aVec[j] * (th - bVec[j]), -20, 20);
-        const p = clamp(cVec[j] + (1 - cVec[j]) / (1 + Math.exp(-z)), 1e-9, 1 - 1e-9);
-        return Math.log(1 - p);
+        return Math.log(1 - clamp(cVec[j] + (1 - cVec[j]) / (1 + Math.exp(-z)), 1e-9, 1 - 1e-9));
       })
     );
 
@@ -536,7 +495,6 @@ export function runIrtPipeline(
       thetaAll[i] = den > 0 ? num / den : 0;
     }
 
-    // Akumulasi komponen Person-Fit l_z untuk soal valid (r_pbis > 0.05)
     for (let j = 0; j < m; j++) {
       if (rPbisArr[j] <= 0.05) continue;
       const cIdx = cols[j];
@@ -557,7 +515,6 @@ export function runIrtPipeline(
       }
     }
 
-    // Standarisasi Robust (Median & IQR/1.34898) vs Biasa (Mean & SD)
     const calThetas = effCalIndices.map((i) => thetaAll[i]);
     let center = 0;
     let spread = 1;
@@ -594,7 +551,6 @@ export function runIrtPipeline(
     }
     studentSubtestMap[subKey] = subResults;
 
-    // Simpan hasil audit soal
     let anomalousCount = 0;
     for (let j = 0; j < m; j++) {
       const cIdx = cols[j];
@@ -635,21 +591,21 @@ export function runIrtPipeline(
     };
   }
 
-  // 5. Susun hasil akhir per siswa + Peringkat (All & Depok)
-  const activeSubtestsCount = SUBTEST_ORDER.filter((s) => subtestItemColIndices[s].length > 0).length || 1;
+  const populatedSubtests = activeSubtests.filter((s) => subtestItemColIndices[s].length > 0);
+  const divisor = populatedSubtests.length || 1;
   const globalPAllVec = validItemColsGlobal.map((v) => v.pAll);
 
   const studentsOut: StudentResult[] = raw.students.map((st, i) => {
     const depokInfo = matchedByRawIdx.get(i);
     const subObj = {} as Record<SubtestKey, StudentSubtestResult>;
     let sumScore = 0;
-    SUBTEST_ORDER.forEach((s) => {
+    ALL_SUBTESTS.forEach((s) => {
       subObj[s] = studentSubtestMap[s][i];
-      if (subtestItemColIndices[s].length > 0) {
-        sumScore += subObj[s].score;
-      }
     });
-    const avgScore = activeMask[i] ? sumScore / activeSubtestsCount : 0;
+    populatedSubtests.forEach((s) => {
+      sumScore += subObj[s].score;
+    });
+    const avgScore = activeMask[i] ? sumScore / divisor : 0;
 
     const lz = activeMask[i] && vL0Acc[i] > 1e-6 ? (l0Acc[i] - eL0Acc[i]) / Math.sqrt(vL0Acc[i]) : 0;
     const pCorr =
@@ -681,7 +637,6 @@ export function runIrtPipeline(
     };
   });
 
-  // Beri Peringkat Keseluruhan (hanya siswa aktif)
   const sortedAll = studentsOut
     .filter((s) => s.isActive)
     .sort((a, b) => b.averageScore - a.averageScore || b.totalBenar - a.totalBenar);
@@ -689,15 +644,13 @@ export function runIrtPipeline(
     s.rankAll = idx + 1;
   });
 
-  // Beri Peringkat Khusus Depok (siswa aktif yang cocok daftar Depok)
   const sortedDepok = sortedAll.filter((s) => s.isDepok);
   sortedDepok.forEach((s, idx) => {
     s.rankDepok = idx + 1;
   });
 
-  // 6. Agregasi Penguasaan Materi & Submateri (Kohort All vs Depok)
   const topicStats: TopicStat[] = [];
-  for (const subKey of SUBTEST_ORDER) {
+  for (const subKey of activeSubtests) {
     const subItems = itemResults.filter((it) => it.subtes === subKey);
     const byMateri = new Map<string, ItemAnalysisResult[]>();
     for (const it of subItems) {
@@ -735,6 +688,8 @@ export function runIrtPipeline(
   }
 
   return {
+    examMode: options.examMode,
+    activeSubtests,
     packageTitle: options.packageTitle || raw.fileName.replace(/\.[^.]+$/, ''),
     totalParticipants: nStudents,
     activeParticipants: activeCount,

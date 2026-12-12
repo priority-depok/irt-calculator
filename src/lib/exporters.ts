@@ -143,25 +143,34 @@ export function exportDepokRankingPdf(result: CalculationOutput): void {
     doc.text(k.val, x + 4, cardY + 10.6);
   });
 
-  const head = [
-    ['Rank Depok', 'Rank All', 'Nama Siswa', 'Kelas', 'Benar', 'PU', 'PPU', 'PBM', 'PK', 'LBI', 'LBE', 'PM', 'Rata-rata'],
-  ];
-
+  const subs = result.activeSubtests;
+  const head = [['Rank Depok', 'Rank All', 'Nama Siswa', 'Kelas', 'Benar', ...subs, 'Rata-rata']];
   const body = depokStudents.map((s) => [
     `#${s.rankDepok ?? '-'}`,
     `${s.rankAll ?? '-'}/${result.activeParticipants}`,
     s.displayName,
     s.kelas,
     `${s.totalBenar}/${s.totalSoal}`,
-    fmt(s.subtests.PU.score, 1),
-    fmt(s.subtests.PPU.score, 1),
-    fmt(s.subtests.PBM.score, 1),
-    fmt(s.subtests.PK.score, 1),
-    fmt(s.subtests.LBI.score, 1),
-    fmt(s.subtests.LBE.score, 1),
-    fmt(s.subtests.PM.score, 1),
+    ...subs.map((k) => fmt(s.subtests[k].score, 1)),
     fmt(s.averageScore, 2),
   ]);
+
+  const colStyles: Record<number, Record<string, unknown>> = {
+    0: { halign: 'center', fontStyle: 'bold', cellWidth: 16 },
+    1: { halign: 'center', textColor: PALETTE.inkMuted, cellWidth: 18 },
+    2: { cellWidth: 50, fontStyle: 'bold' },
+    3: { halign: 'center', cellWidth: 20 },
+    4: { halign: 'center', cellWidth: 17 },
+  };
+  subs.forEach((_, idx) => {
+    colStyles[5 + idx] = { halign: 'right' };
+  });
+  colStyles[5 + subs.length] = {
+    halign: 'right',
+    fontStyle: 'bold',
+    fillColor: PALETTE.blue50,
+    textColor: PALETTE.blue600,
+  };
 
   autoTable(doc, {
     startY: 48,
@@ -184,21 +193,7 @@ export function exportDepokRankingPdf(result: CalculationOutput): void {
       halign: 'center',
     },
     alternateRowStyles: { fillColor: PALETTE.paperBg },
-    columnStyles: {
-      0: { halign: 'center', fontStyle: 'bold', cellWidth: 16 },
-      1: { halign: 'center', textColor: PALETTE.inkMuted, cellWidth: 18 },
-      2: { cellWidth: 50, fontStyle: 'bold' },
-      3: { halign: 'center', cellWidth: 20 },
-      4: { halign: 'center', cellWidth: 17 },
-      5: { halign: 'right' },
-      6: { halign: 'right' },
-      7: { halign: 'right' },
-      8: { halign: 'right' },
-      9: { halign: 'right' },
-      10: { halign: 'right' },
-      11: { halign: 'right' },
-      12: { halign: 'right', fontStyle: 'bold', fillColor: PALETTE.blue50, textColor: PALETTE.blue600 },
-    },
+    columnStyles: colStyles,
   });
 
   addPageFooters(doc, result.packageTitle);
@@ -275,7 +270,7 @@ function renderSingleStudentReportPage(
   doc.setTextColor(...PALETTE.inkPrimary);
   doc.text('1. Ringkasan Skor Per Subtes', 14, 56.5);
 
-  const subBody = SUBTEST_ORDER.map((key) => {
+  const subBody = result.activeSubtests.map((key) => {
     const st = student.subtests[key];
     const sum = result.subtestSummary[key];
     return [
@@ -492,33 +487,32 @@ export function exportAllDepokReportsPdf(result: CalculationOutput): void {
 export function exportFullExcel(result: CalculationOutput): void {
   const wb = XLSX.utils.book_new();
 
+  const subs = result.activeSubtests;
   const depokRows = result.students
     .filter((s) => s.isDepok && s.isActive)
     .sort((a, b) => (a.rankDepok ?? 9999) - (b.rankDepok ?? 9999))
-    .map((s) => ({
-      Rank_Depok: s.rankDepok,
-      Rank_All: s.rankAll,
-      Nama_Siswa: s.displayName,
-      Akun: s.accountName,
-      Kelas: s.kelas,
-      Total_Benar: s.totalBenar,
-      PU: Number(s.subtests.PU.score.toFixed(2)),
-      PPU: Number(s.subtests.PPU.score.toFixed(2)),
-      PBM: Number(s.subtests.PBM.score.toFixed(2)),
-      PK: Number(s.subtests.PK.score.toFixed(2)),
-      LBI: Number(s.subtests.LBI.score.toFixed(2)),
-      LBE: Number(s.subtests.LBE.score.toFixed(2)),
-      PM: Number(s.subtests.PM.score.toFixed(2)),
-      Rata_Rata: Number(s.averageScore.toFixed(2)),
-      PersonFit_lz: Number(s.personFitLz.toFixed(2)),
-      Status_Pola: s.isAberrant ? 'Cek Pola' : 'Wajar',
-    }));
+    .map((s) => {
+      const row: Record<string, unknown> = {
+        Rank_Depok: s.rankDepok,
+        Rank_All: s.rankAll,
+        Nama_Siswa: s.displayName,
+        Akun: s.accountName,
+        Kelas: s.kelas,
+        Total_Benar: s.totalBenar,
+      };
+      subs.forEach((k) => { row[k] = Number(s.subtests[k].score.toFixed(2)); });
+      row['Rata_Rata'] = Number(s.averageScore.toFixed(2));
+      row['PersonFit_lz'] = Number(s.personFitLz.toFixed(2));
+      row['Status_Pola'] = s.isAberrant ? 'Cek Pola' : 'Wajar';
+      return row;
+    });
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(depokRows), 'Peringkat_Depok');
 
   const allRows = result.students
     .filter((s) => s.isActive)
     .sort((a, b) => (a.rankAll ?? 9999) - (b.rankAll ?? 9999))
-    .map((s) => ({
+    .map((s) => {
+    const row: Record<string, unknown> = {
       Rank_All: s.rankAll,
       Rank_Depok: s.rankDepok ?? '',
       Nama: s.displayName,
@@ -526,16 +520,13 @@ export function exportFullExcel(result: CalculationOutput): void {
       Cabang_Kelas: s.kelas,
       Depok: s.isDepok ? 'Ya' : 'Tidak',
       Total_Benar: s.totalBenar,
-      PU: Number(s.subtests.PU.score.toFixed(2)),
-      PPU: Number(s.subtests.PPU.score.toFixed(2)),
-      PBM: Number(s.subtests.PBM.score.toFixed(2)),
-      PK: Number(s.subtests.PK.score.toFixed(2)),
-      LBI: Number(s.subtests.LBI.score.toFixed(2)),
-      LBE: Number(s.subtests.LBE.score.toFixed(2)),
-      PM: Number(s.subtests.PM.score.toFixed(2)),
-      Rata_Rata: Number(s.averageScore.toFixed(2)),
-      PersonFit_lz: Number(s.personFitLz.toFixed(2)),
-    }));
+    };
+      subs.forEach((k) => { row[k] = Number(s.subtests[k].score.toFixed(2)); });
+      row['Rata_Rata'] = Number(s.averageScore.toFixed(2));
+      row['PersonFit_lz'] = Number(s.personFitLz.toFixed(2));
+      row['Status_Pola'] = s.isAberrant ? 'Cek Pola' : 'Wajar';
+      return row;
+    });
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(allRows), 'Semua_Peserta');
 
   const itemRows = result.items.map((it) => ({

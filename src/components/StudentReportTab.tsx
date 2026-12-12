@@ -156,7 +156,7 @@ export default function StudentReportTab({
         {/* 7 Kartu Skor Subtes (@container) */}
         <div className="kpi-container mt-4">
           <div className="kpi-grid kpi-grid-7 tabular-nums">
-            {SUBTEST_ORDER.map((k) => {
+            {result.activeSubtests.map((k) => {
               const st = student.subtests[k];
               const active = subFilter === k;
               return (
@@ -191,7 +191,7 @@ export default function StudentReportTab({
             </h3>
           </div>
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-            {(['ALL', ...SUBTEST_ORDER] as const).map((k) => (
+            {(['ALL', ...result.activeSubtests] as const).map((k) => (
               <button
                 key={k}
                 type="button"
