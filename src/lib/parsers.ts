@@ -254,10 +254,14 @@ export async function parseMaterialFile(
       const subMateri = String(norm['sub materi'] ?? norm['submateri'] ?? '-').trim() || '-';
       const objektif = String(norm['objektif soal'] ?? norm['objektif'] ?? norm['indikator'] ?? '-').trim() || '-';
 
+            const kategori =
+        String(norm['kategori'] ?? norm['kelompok'] ?? '').trim();
+
       map.set(itemId, {
         itemId,
         subtes,
         noSubtes,
+        kategori,
         jenisSoal,
         materi,
         subMateri,
@@ -318,36 +322,91 @@ function parseRosterMatrix(rows: unknown[][]): DepokRosterEntry[] {
   const firstRow = rows[0].map((v) => normalizeText(String(v ?? '')));
 
   const isHeader = firstRow.some(
-    (c) => c.includes('nama') || c.includes('akun') || c.includes('username') || c.includes('name') || c.includes('siswa')
+    (c) =>
+      c === 'id' ||
+      c.includes('id_siswa') ||
+      c.includes('id siswa') ||
+      c.includes('nama') ||
+      c.includes('akun') ||
+      c.includes('username') ||
+      c.includes('name') ||
+      c.includes('siswa')
   );
 
+  let idIdx = -1;
   let namaIdx = 0;
   let akunIdx = 1;
   let kelasIdx = -1;
 
   if (isHeader) {
+    const foundId = firstRow.findIndex(
+      (c) => c === 'id' || c.includes('id_siswa') || c.includes('id siswa') || c === 'nis' || c === 'kode'
+    );
     const foundAkun = firstRow.findIndex(
       (c) => c.includes('akun') || c.includes('username') || c.includes('user') || c === 'name'
     );
     const foundNama = firstRow.findIndex(
-      (c) => (c.includes('nama') || c.includes('siswa')) && !c.includes('akun') && !c.includes('user')
+      (c) =>
+        (c.includes('nama') || c.includes('siswa')) &&
+        !c.includes('akun') &&
+        !c.includes('user') &&
+        !c.includes('id')
     );
     const foundKelas = firstRow.findIndex((c) => c.includes('kelas') || c.includes('cohort') || c.includes('program'));
 
+    idIdx = foundId;
     if (foundNama >= 0) namaIdx = foundNama;
+    else namaIdx = idIdx === 0 ? 1 : 0;
+
     if (foundAkun >= 0) akunIdx = foundAkun;
     else if (firstRow.length === 1) akunIdx = 0;
-    else akunIdx = namaIdx === 0 ? 1 : 0;
+    else {
+      // Pilih kolom tersisa pertama yang bukan id dan bukan nama
+      const fallback = firstRow.findIndex((_, i) => i !== idIdx && i !== namaIdx && i !== foundKelas);
+      akunIdx = fallback >= 0 ? fallback : namaIdx;
+    }
 
     kelasIdx = foundKelas;
   } else {
-    if (firstRow.length === 1) {
+    // Tanpa header: deteksi otomatis apakah kolom 0 adalah ID (angka/kode pendek tanpa spasi)
+    const sampleCol0 = String(rows[0][0] ?? '').trim();
+    const looksLikeId = /^[a-z0-9_-]{2,15}$/i.test(sampleCol0) && /\d/.test(sampleCol0);
+
+    if (firstRow.length >= 4) {
+      // ID | Nama | Akun | Kelas
+      idIdx = 0;
+      namaIdx = 1;
+      akunIdx = 2;
+      kelasIdx = 3;
+    } else if (firstRow.length === 3) {
+      if (looksLikeId) {
+        // ID | Nama | Akun
+        idIdx = 0;
+        namaIdx = 1;
+        akunIdx = 2;
+      } else {
+        // Nama | Akun | Kelas
+        idIdx = -1;
+        namaIdx = 0;
+        akunIdx = 1;
+        kelasIdx = 2;
+      }
+    } else if (firstRow.length === 2) {
+      if (looksLikeId) {
+        // ID | Nama/Akun
+        idIdx = 0;
+        namaIdx = 1;
+        akunIdx = 1;
+      } else {
+        // Nama | Akun
+        idIdx = -1;
+        namaIdx = 0;
+        akunIdx = 1;
+      }
+    } else {
+      idIdx = -1;
       namaIdx = 0;
       akunIdx = 0;
-    } else {
-      namaIdx = 0;
-      akunIdx = 1;
-      if (firstRow.length >= 3) kelasIdx = 2;
     }
   }
 
@@ -356,11 +415,13 @@ function parseRosterMatrix(rows: unknown[][]): DepokRosterEntry[] {
   for (let r = start; r < rows.length; r++) {
     const row = rows[r];
     if (!row) continue;
+    const idSiswa = idIdx >= 0 ? String(row[idIdx] ?? '').trim() : '';
     const nama = String(row[namaIdx] ?? '').trim();
     const akun = String(row[akunIdx] ?? '').trim();
     const kelas = kelasIdx >= 0 ? String(row[kelasIdx] ?? '').trim() : '';
     if (!nama && !akun) continue;
     result.push({
+      idSiswa,
       namaLengkap: nama || akun,
       akun: akun || nama,
       kelas: kelas || '-',

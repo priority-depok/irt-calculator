@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BarChart3, Trophy, ClipboardCheck, UserSquare2, Settings2, X } from 'lucide-react';
 import {
   CalculationOutput,
@@ -41,6 +41,8 @@ export default function HomePage() {
   const [depokRoster, setDepokRoster] = useState<DepokRosterEntry[]>([]);
   const [options, setOptions] = useState<EngineOptions>({
     examMode: 'UTBK',
+    jenisTo: 'UTBK',
+    examDate: '',
     preset: 'kesiapan',
     calibration: { ...PRESET_KESIAPAN },
     useRobustZ: true,
@@ -49,6 +51,11 @@ export default function HomePage() {
     manualEssayNumbers: '',
     packageTitle: 'UTBK Try Out',
   });
+
+  useEffect(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    setOptions((prev) => (prev.examDate ? prev : { ...prev, examDate: today }));
+  }, []);
 
   const [isCalculating, setIsCalculating] = useState(false);
   const [result, setResult] = useState<CalculationOutput | null>(null);

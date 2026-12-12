@@ -4,6 +4,8 @@ import * as XLSX from 'xlsx';
 import JSZip from 'jszip';
 import {
   CalculationOutput,
+  SUBTEST_DEFAULT_KATEGORI,
+  SUBTEST_FULL_NAMES,
   SUBTEST_LABELS,
   SUBTEST_ORDER,
   StudentResult,
@@ -547,78 +549,120 @@ export async function exportAllReportsZip(
 /**
  * 4. Export Lengkap ke Excel (.xlsx) Multi-Sheet
  */
+function toNumberIfNumeric(val: string): number | string {
+  const trimmed = String(val ?? '').trim();
+  if (/^\d+$/.test(trimmed)) return Number(trimmed);
+  return trimmed;
+}
+
+/**
+ * 4. Export Excel sesuai Data Structure Export TO.xlsx
+ *    - Sheet 1: `riwayat_to` (khusus siswa Depok, JSON `pengerjaan` & `skor`, dinamis semua jenis TO)
+ *    - Sheet 2: `soal_id` (sebaran materi 9 kolom berurutan)
+ */
 export function exportFullExcel(result: CalculationOutput): void {
   const wb = XLSX.utils.book_new();
-
   const subs = result.activeSubtests;
-  const depokRows = result.students
+
+  // Sheet 1: riwayat_to (hanya siswa Depok aktif, urut peringkat Depok)
+  const depokStudents = result.students
     .filter((s) => s.isDepok && s.isActive)
-    .sort((a, b) => (a.rankDepok ?? 9999) - (b.rankDepok ?? 9999))
-    .map((s) => {
-      const row: Record<string, unknown> = {
-        Rank_Depok: s.rankDepok,
-        Rank_All: s.rankAll,
-        Nama_Siswa: s.displayName,
-        Akun: s.accountName,
-        Kelas: s.kelas,
-        Total_Benar: s.totalBenar,
-      };
-      subs.forEach((k) => { row[k] = Number(s.subtests[k].score.toFixed(2)); });
-      row['Rata_Rata'] = Number(s.averageScore.toFixed(2));
-      row['PersonFit_lz'] = Number(s.personFitLz.toFixed(2));
-      row['Status_Pola'] = s.isAberrant ? 'Cek Pola' : 'Wajar';
-      return row;
-    });
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(depokRows), 'Peringkat_Depok');
+    .sort((a, b) => (a.rankDepok ?? 9999) - (b.rankDepok ?? 9999));
 
-  const allRows = result.students
-    .filter((s) => s.isActive)
-    .sort((a, b) => (a.rankAll ?? 9999) - (b.rankAll ?? 9999))
-    .map((s) => {
-    const row: Record<string, unknown> = {
-      Rank_All: s.rankAll,
-      Rank_Depok: s.rankDepok ?? '',
-      Nama: s.displayName,
-      Akun: s.accountName,
-      Cabang_Kelas: s.kelas,
-      Depok: s.isDepok ? 'Ya' : 'Tidak',
-      Total_Benar: s.totalBenar,
+  // Urutkan soal sesuai urutan asli file raw agar kunci JSON pengerjaan rapi
+  const orderedItems = [...result.items].sort((a, b) => a.colIndex - b.colIndex);
+
+  const riwayatRows = depokStudents.map((s) => {
+    // JSON object pengerjaan: {"23782": 1, "23783": 0, ...} (tanpa prefix "ID: ")
+    const pengerjaanObj: Record<string, number> = {};
+    for (const it of orderedItems) {
+      pengerjaanObj[it.itemId] = s.responses[it.colIndex] === 1 ? 1 : 0;
+    }
+
+    // JSON object skor: dinamis mengikuti subtes aktif (lowercase) + "rata-rata"
+    const skorObj: Record<string, number> = {};
+    for (const k of subs) {
+      skorObj[k.toLowerCase()] = Number(s.subtests[k].score.toFixed(2));
+    }
+    skorObj['rata-rata'] = Number(s.averageScore.toFixed(2));
+
+    return {
+      id_siswa: s.idSiswa ? toNumberIfNumeric(s.idSiswa) : '',
+      nama: s.displayName,
+      lokasi_cabang: 'DEPOK',
+      jenis_to: result.jenisTo || result.examMode,
+      paket_to: result.packageTitle,
+      tanggal_to: result.examDate,
+      total_benar: s.totalBenar,
+      pengerjaan: JSON.stringify(pengerjaanObj),
+      skor: JSON.stringify(skorObj),
     };
-      subs.forEach((k) => { row[k] = Number(s.subtests[k].score.toFixed(2)); });
-      row['Rata_Rata'] = Number(s.averageScore.toFixed(2));
-      row['PersonFit_lz'] = Number(s.personFitLz.toFixed(2));
-      row['Status_Pola'] = s.isAberrant ? 'Cek Pola' : 'Wajar';
-      return row;
-    });
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(allRows), 'Semua_Peserta');
+  });
 
-  const itemRows = result.items.map((it) => ({
-    No_Raw: it.noUrut,
-    Subtes: it.subtes,
-    No_Subtes: it.noSubtes,
-    ID_Soal: it.itemId,
-    Jenis_Soal: it.jenisSoal,
-    Materi: it.materi,
-    Sub_Materi: it.subMateri,
-    Objektif_Soal: it.objektif,
-    Benar_All_Pct: Number((it.pAll * 100).toFixed(1)),
-    Benar_Depok_Pct: it.pDepok !== null ? Number((it.pDepok * 100).toFixed(1)) : '',
-    r_pbis: Number(it.rPbis.toFixed(3)),
-    IRT_a: Number(it.a.toFixed(3)),
-    IRT_b: Number(it.b.toFixed(3)),
-    IRT_c: Number(it.c.toFixed(3)),
-    Audit: it.isAnomalous ? 'Cek Kunci (r_pbis <= 0)' : 'Baik',
+  const wsRiwayat = XLSX.utils.json_to_sheet(riwayatRows, {
+    header: [
+      'id_siswa',
+      'nama',
+      'lokasi_cabang',
+      'jenis_to',
+      'paket_to',
+      'tanggal_to',
+      'total_benar',
+      'pengerjaan',
+      'skor',
+    ],
+  });
+  wsRiwayat['!cols'] = [
+    { wch: 12 },
+    { wch: 32 },
+    { wch: 14 },
+    { wch: 10 },
+    { wch: 22 },
+    { wch: 13 },
+    { wch: 12 },
+    { wch: 48 },
+    { wch: 48 },
+  ];
+  XLSX.utils.book_append_sheet(wb, wsRiwayat, 'riwayat_to');
+
+  // Sheet 2: soal_id (9 kolom sesuai Data Structure Export TO.xlsx)
+  const soalRows = orderedItems.map((it) => ({
+    id: toNumberIfNumeric(it.itemId),
+    paket: result.packageTitle,
+    kategori: it.kategori || SUBTEST_DEFAULT_KATEGORI[it.subtes] || result.jenisTo,
+    jenis_soal: it.jenisSoal,
+    subtes: SUBTEST_FULL_NAMES[it.subtes] || it.subtes,
+    subtes_akronim: it.subtes,
+    materi: it.materi,
+    submateri: it.subMateri,
+    objektif: it.objektif,
   }));
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(itemRows), 'Audit_Soal_IRT');
 
-  const topicRows = result.topicStats.map((t) => ({
-    Subtes: t.subtes,
-    Materi: t.materi,
-    Jumlah_Soal: t.questionCount,
-    Akurasi_All_Pct: Number((t.avgAccAll * 100).toFixed(1)),
-    Akurasi_Depok_Pct: t.avgAccDepok !== null ? Number((t.avgAccDepok * 100).toFixed(1)) : '',
-  }));
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(topicRows), 'Rekap_Materi');
+  const wsSoal = XLSX.utils.json_to_sheet(soalRows, {
+    header: [
+      'id',
+      'paket',
+      'kategori',
+      'jenis_soal',
+      'subtes',
+      'subtes_akronim',
+      'materi',
+      'submateri',
+      'objektif',
+    ],
+  });
+  wsSoal['!cols'] = [
+    { wch: 10 },
+    { wch: 22 },
+    { wch: 22 },
+    { wch: 15 },
+    { wch: 30 },
+    { wch: 15 },
+    { wch: 26 },
+    { wch: 34 },
+    { wch: 65 },
+  ];
+  XLSX.utils.book_append_sheet(wb, wsSoal, 'soal_id');
 
-  XLSX.writeFile(wb, `Hasil_IRT_${result.packageTitle.replace(/\s+/g, '_')}.xlsx`);
+  XLSX.writeFile(wb, `Export_TO_${sanitizeFileName(result.packageTitle)}.xlsx`);
 }

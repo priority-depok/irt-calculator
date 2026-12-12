@@ -12,6 +12,7 @@ import {
   TKA_SUBTEST_ORDER,
   TopicStat,
   UTBK_SUBTEST_ORDER,
+  SUBTEST_DEFAULT_KATEGORI,
   getSubtestOrder,
 } from './constants';
 import { normalizeAccountKey, normalizeText, parseNumberRanges } from './parsers';
@@ -117,7 +118,8 @@ function matchDepokRoster(
   if (roster.length === 0) {
     rawStudents.forEach((st, idx) => {
       if (normalizeText(st.cabang).includes('depok')) {
-        matchedByRawIdx.set(idx, {
+                matchedByRawIdx.set(idx, {
+          idSiswa: '',
           namaLengkap: st.accountName,
           akun: st.accountName,
           kelas: st.cabang,
@@ -238,6 +240,7 @@ export function runIrtPipeline(
     }
     return {
       hdr,
+      kategori: mat?.kategori || (subtes ? SUBTEST_DEFAULT_KATEGORI[subtes] : options.jenisTo || options.examMode),
       subtes,
       noSubtes: mat?.noSubtes ?? 0,
       jenisSoal,
@@ -562,6 +565,7 @@ export function runIrtPipeline(
         noUrut: meta.hdr.noUrut,
         noSubtes: meta.noSubtes,
         itemId: meta.hdr.itemId,
+        kategori: meta.kategori,
         subtes: subKey,
         jenisSoal: meta.jenisSoal,
         materi: meta.materi,
@@ -619,6 +623,7 @@ export function runIrtPipeline(
     return {
       rawIndex: i,
       accountName: st.accountName,
+      idSiswa: depokInfo?.idSiswa ?? '',
       displayName: depokInfo ? depokInfo.namaLengkap : st.accountName,
       kelas: depokInfo?.kelas || st.cabang || '-',
       cabang: st.cabang,
@@ -700,5 +705,7 @@ export function runIrtPipeline(
     students: studentsOut,
     topicStats,
     subtestSummary,
+    jenisTo: options.jenisTo || options.examMode,
+    examDate: options.examDate || new Date().toISOString().slice(0, 10),
   };
 }

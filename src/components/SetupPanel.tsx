@@ -69,6 +69,8 @@ export default function SetupPanel({
   const dialogTitleId = useId();
   const pkgInputId = useId();
   const essayInputId = useId();
+  const jenisToInputId = useId();
+  const dateInputId = useId();
 
   const openSettingsModal = () => dialogRef.current?.showModal();
   const closeSettingsModal = () => dialogRef.current?.close();
@@ -161,6 +163,7 @@ export default function SetupPanel({
     onOptionsChange({
       ...options,
       examMode: mode,
+      jenisTo: mode,
       packageTitle: mode === 'TKA' ? 'TO TKA' : 'UTBK Try Out',
       manualRanges: buildDefaultManualRanges(rawData ? rawData.items.length : defaultTotal, mode),
     });
@@ -291,10 +294,10 @@ export default function SetupPanel({
                 <input type="file" accept=".xlsx,.xls,.csv" onChange={handleRosterFile} className="sr-only" />
               </label>
               <textarea
-                rows={2}
+                rows={3}
                 value={rosterPaste}
                 onChange={(e) => setRosterPaste(e.target.value)}
-                placeholder={'Atau paste dari Sheets:\nNama Siswa [Tab] Akun [Tab] Kelas'}
+                placeholder={'Paste dari Excel / Sheets (Tab):\nID [Tab] Nama Siswa [Tab] Akun [Tab] Kelas (ops)\nContoh: 262758\tCindy Agyza\tcindy_dpk\tSamaya'}
                 className="w-full text-[12.5px] text-[#1F2937] placeholder:text-[#64748B] rounded-xl px-3 py-2 bg-[#F1F5F9] focus:bg-[#FCFDFE] transition"
               />
               {rosterPaste.trim().length > 0 && (
@@ -311,7 +314,9 @@ export default function SetupPanel({
           {depokRoster.length > 0 && (
             <div className="mt-2.5 flex items-center gap-2 text-[12px] font-medium text-[#8C5E0B] bg-[#FDF7E7] px-3 py-2 rounded-xl">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>{depokRoster.length} siswa masuk daftar Depok</span>
+              <span>
+                {depokRoster.length} siswa Depok ({depokRoster.filter((r) => r.idSiswa).length} dengan ID)
+              </span>
             </div>
           )}
         </div>
@@ -403,16 +408,41 @@ export default function SetupPanel({
           </div>
 
           <div className="p-4 sm:p-6 overflow-y-auto space-y-5">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label htmlFor={pkgInputId} className="block text-[12px] font-semibold text-[#475569] mb-1.5">
-                  Judul Paket TO (Tampil di Header PDF)
+                  Nama Paket TO (paket_to & Header PDF)
                 </label>
                 <input
                   id={pkgInputId}
                   type="text"
                   value={options.packageTitle}
                   onChange={(e) => onOptionsChange({ ...options, packageTitle: e.target.value })}
+                  className="w-full text-[13px] text-[#1F2937] bg-[#F1F5F9] rounded-xl px-3.5 py-2.5"
+                />
+              </div>
+              <div>
+                <label htmlFor={jenisToInputId} className="block text-[12px] font-semibold text-[#475569] mb-1.5">
+                  Jenis TO (kolom jenis_to, bebas: UTBK / TKA / SKD)
+                </label>
+                <input
+                  id={jenisToInputId}
+                  type="text"
+                  value={options.jenisTo}
+                  onChange={(e) => onOptionsChange({ ...options, jenisTo: e.target.value })}
+                  placeholder="UTBK / TKA"
+                  className="w-full text-[13px] text-[#1F2937] bg-[#F1F5F9] rounded-xl px-3.5 py-2.5"
+                />
+              </div>
+              <div>
+                <label htmlFor={dateInputId} className="block text-[12px] font-semibold text-[#475569] mb-1.5">
+                  Tanggal Pelaksanaan TO (tanggal_to)
+                </label>
+                <input
+                  id={dateInputId}
+                  type="date"
+                  value={options.examDate}
+                  onChange={(e) => onOptionsChange({ ...options, examDate: e.target.value })}
                   className="w-full text-[13px] text-[#1F2937] bg-[#F1F5F9] rounded-xl px-3.5 py-2.5"
                 />
               </div>

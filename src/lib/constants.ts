@@ -132,6 +132,7 @@ export interface MaterialRecord {
   itemId: string;
   subtes: SubtestKey;
   noSubtes: number;
+  kategori: string;
   jenisSoal: string;
   materi: string;
   subMateri: string;
@@ -141,6 +142,7 @@ export interface MaterialRecord {
 export type MaterialMap = Map<string, MaterialRecord>;
 
 export interface DepokRosterEntry {
+  idSiswa: string;
   namaLengkap: string;
   akun: string;
   kelas?: string;
@@ -148,6 +150,8 @@ export interface DepokRosterEntry {
 
 export interface EngineOptions {
   examMode: ExamMode;
+  jenisTo: string;
+  examDate: string;
   preset: CalibrationPresetKey;
   calibration: Record<SubtestKey, SubtestCalibration>;
   useRobustZ: boolean;
@@ -163,6 +167,7 @@ export interface ItemAnalysisResult {
   noSubtes: number;
   itemId: string;
   subtes: SubtestKey;
+  kategori: string;
   jenisSoal: string;
   materi: string;
   subMateri: string;
@@ -190,6 +195,7 @@ export interface StudentSubtestResult {
 
 export interface StudentResult {
   rawIndex: number;
+  idSiswa: string;
   accountName: string;
   displayName: string;
   kelas: string;
@@ -224,6 +230,8 @@ export interface TopicStat {
 
 export interface CalculationOutput {
   examMode: ExamMode;
+  jenisTo: string;
+  examDate: string;
   activeSubtests: SubtestKey[];
   packageTitle: string;
   totalParticipants: number;
@@ -247,3 +255,31 @@ export interface CalculationOutput {
     }
   >;
 }
+
+// Nama subtes lengkap tanpa akronim (untuk kolom `subtes` di sheet `soal_id`)
+export const SUBTEST_FULL_NAMES: Record<SubtestKey, string> = {
+  PU: 'Penalaran Umum',
+  PPU: 'Pengetahuan dan Pemahaman Umum',
+  PBM: 'Pemahaman Bacaan dan Menulis',
+  PK: 'Pengetahuan Kuantitatif',
+  LBI: 'Literasi dalam Bahasa Indonesia',
+  LBE: 'Literasi dalam Bahasa Inggris',
+  PM: 'Penalaran Matematika',
+  MTK: 'Matematika',
+  ING: 'Bahasa Inggris',
+  IND: 'Bahasa Indonesia',
+};
+
+// Kategori default jika kolom Kategori tidak ada di file Sebaran Materi
+export const SUBTEST_DEFAULT_KATEGORI: Record<SubtestKey, string> = {
+  PU: 'Tes Potensi Skolastik',
+  PPU: 'Tes Potensi Skolastik',
+  PBM: 'Tes Potensi Skolastik',
+  PK: 'Tes Potensi Skolastik',
+  LBI: 'Tes Literasi',
+  LBE: 'Tes Literasi',
+  PM: 'Tes Literasi',
+  MTK: 'TKA',
+  ING: 'TKA',
+  IND: 'TKA',
+};
