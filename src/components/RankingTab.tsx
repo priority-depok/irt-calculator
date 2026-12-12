@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { Download, FileText, Search, AlertTriangle, UserCheck } from 'lucide-react';
 import { CalculationOutput, SUBTEST_ORDER, StudentResult, SubtestKey } from '@/lib/constants';
-import { exportAllDepokReportsPdf, exportDepokRankingPdf, exportFullExcel } from '@/lib/exporters';
+import { exportAllReportsZip, exportDepokRankingPdf, exportFullExcel } from '@/lib/exporters';
 
 interface RankingTabProps {
   result: CalculationOutput;
@@ -14,6 +14,21 @@ export default function RankingTab({ result, onSelectStudentForReport }: Ranking
   const [scope, setScope] = useState<'depok' | 'all'>(result.depokMatchedCount > 0 ? 'depok' : 'all');
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<'avg' | SubtestKey>('avg');
+    const [zipProgress, setZipProgress] = useState<{ current: number; total: number } | null>(null);
+
+  const handleExportZip = async () => {
+    if (zipProgress) return;
+    const total = result.students.filter((s) => s.isActive && (scope === 'all' || s.isDepok)).length;
+    if (total === 0) return;
+    setZipProgress({ current: 0, total });
+    try {
+      await exportAllReportsZip(result, scope, (current, tot) => {
+        setZipProgress({ current, total: tot });
+      });
+    } finally {
+      setZipProgress(null);
+    }
+  };
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -165,14 +180,23 @@ export default function RankingTab({ result, onSelectStudentForReport }: Ranking
               <FileText className="w-4 h-4 shrink-0" />
               <span>PDF Peringkat</span>
             </button>
-            <button
+                        <button
               type="button"
-              disabled={result.depokMatchedCount === 0}
-              onClick={() => exportAllDepokReportsPdf(result)}
+              disabled={
+                Boolean(zipProgress) ||
+                (scope === 'depok' ? result.depokMatchedCount === 0 : result.activeParticipants === 0)
+              }
+              onClick={handleExportZip}
               className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-[12px] sm:text-[12.5px] font-semibold bg-[#EDF3FC] hover:bg-[#C5D9F5] text-[#3D6AB8] disabled:opacity-45 transition"
             >
               <FileText className="w-4 h-4 shrink-0" />
-              <span>PDF Batch Depok</span>
+              <span>
+                {zipProgress
+                  ? `Menyiapkan ZIP (${zipProgress.current}/${zipProgress.total})...`
+                  : scope === 'depok'
+                  ? 'ZIP Rapor Depok'
+                  : 'ZIP Rapor Semua'}
+              </span>
             </button>
             <button
               type="button"

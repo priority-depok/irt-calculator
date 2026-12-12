@@ -1,6 +1,7 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx';
+import JSZip from 'jszip';
 import {
   CalculationOutput,
   SUBTEST_LABELS,
@@ -465,20 +466,82 @@ export function exportStudentReportPdf(
 /**
  * 3. Export PDF Batch Rapor Seluruh Siswa Depok
  */
-export function exportAllDepokReportsPdf(result: CalculationOutput): void {
-  const depokStudents = result.students
-    .filter((s) => s.isDepok && s.isActive)
-    .sort((a, b) => (a.rankDepok ?? 9999) - (b.rankDepok ?? 9999));
+function sanitizeFileName(name: string): string {
+  return name
+    .trim()
+    .replace(/[\\/:*?"<>|]+/g, '')
+    .replace(/\s+/g, '_')
+    .slice(0, 60) || 'Siswa';
+}
 
-  if (depokStudents.length === 0) return;
+/**
+ * 3. Export Batch Rapor Individu -> 1 PDF per Siswa -> Gabung ke 1 File ZIP
+ */
+export async function exportAllReportsZip(
+  result: CalculationOutput,
+  scope: 'depok' | 'all' = 'depok',
+  onProgress?: (current: number, total: number) => void
+): Promise<void> {
+  const targetStudents = result.students
+    .filter((s) => s.isActive && (scope === 'all' || s.isDepok))
+    .sort((a, b) => {
+      if (scope === 'depok') return (a.rankDepok ?? 9999) - (b.rankDepok ?? 9999);
+      return (a.rankAll ?? 9999) - (b.rankAll ?? 9999);
+    });
 
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  depokStudents.forEach((student, idx) => {
-    if (idx > 0) doc.addPage();
+  if (targetStudents.length === 0) return;
+
+  const zip = new JSZip();
+  const safePkg = sanitizeFileName(result.packageTitle);
+  const folderName = scope === 'depok' ? `Rapor_Depok_${safePkg}` : `Rapor_Semua_Siswa_${safePkg}`;
+  const folder = zip.folder(folderName) ?? zip;
+  const usedNames = new Set<string>();
+  const padWidth = String(targetStudents.length).length < 2 ? 2 : String(targetStudents.length).length;
+
+  for (let i = 0; i < targetStudents.length; i++) {
+    const student = targetStudents[i];
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     renderSingleStudentReportPage(doc, result, student, 'ALL');
+    addPageFooters(doc, result.packageTitle);
+
+    const rankNum = scope === 'depok' ? (student.rankDepok ?? i + 1) : (student.rankAll ?? i + 1);
+    const rankPrefix = String(rankNum).padStart(padWidth, '0');
+    const baseName = `${rankPrefix}_${sanitizeFileName(student.displayName)}`;
+
+    // Pastikan nama file unik jika ada nama siswa yang persis sama
+    let fileName = `${baseName}.pdf`;
+    let dup = 2;
+    while (usedNames.has(fileName.toLowerCase())) {
+      fileName = `${baseName}_${dup}.pdf`;
+      dup++;
+    }
+    usedNames.add(fileName.toLowerCase());
+
+    const pdfArrayBuffer = doc.output('arraybuffer');
+    folder.file(fileName, pdfArrayBuffer);
+
+    onProgress?.(i + 1, targetStudents.length);
+
+    // Beri jeda 1 tick tiap 5 siswa agar UI progress tetap responsif
+    if ((i + 1) % 5 === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+  }
+
+  const zipBlob = await zip.generateAsync({
+    type: 'blob',
+    compression: 'DEFLATE',
+    compressionOptions: { level: 6 },
   });
-  addPageFooters(doc, result.packageTitle);
-  doc.save(`Rapor_Semua_Siswa_Depok_${result.packageTitle.replace(/\s+/g, '_')}.pdf`);
+
+  const url = URL.createObjectURL(zipBlob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${folderName}.zip`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /**
