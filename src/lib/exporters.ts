@@ -1,13 +1,13 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import * as XLSX from 'xlsx';
 import JSZip from 'jszip';
+import * as XLSX from 'xlsx';
 import {
   CalculationOutput,
+  SKD_PASSING_GRADES,
   SUBTEST_DEFAULT_KATEGORI,
   SUBTEST_FULL_NAMES,
   SUBTEST_LABELS,
-  SUBTEST_ORDER,
   StudentResult,
   SubtestKey,
 } from './constants';
@@ -16,27 +16,27 @@ type Rgb = [number, number, number];
 
 // Palet Soft Pastel Paper (design.md v3.4) dalam RGB
 const PALETTE = {
-  paperBg: [249, 250, 252] as Rgb,      // #F9FAFC
-  surfaceTint: [241, 245, 249] as Rgb,  // #F1F5F9
-  track: [227, 233, 240] as Rgb,        // #E3E9F0
-  blue50: [237, 243, 252] as Rgb,       // #EDF3FC
-  blue500: [88, 135, 212] as Rgb,       // #5887D4
-  blue600: [61, 106, 184] as Rgb,       // #3D6AB8
-  mango50: [253, 247, 231] as Rgb,      // #FDF7E7
-  mango500: [240, 191, 89] as Rgb,      // #F0BF59
-  mango700: [140, 94, 11] as Rgb,       // #8C5E0B
-  sageBg: [233, 245, 238] as Rgb,       // #E9F5EE
-  sageBar: [108, 181, 138] as Rgb,      // #6CB58A
-  sageInk: [29, 99, 59] as Rgb,         // #1D633B
-  butterBg: [253, 246, 227] as Rgb,     // #FDF6E3
-  butterBar: [227, 179, 76] as Rgb,     // #E3B34C
-  butterInk: [138, 90, 8] as Rgb,       // #8A5A08
-  roseBg: [251, 236, 236] as Rgb,       // #FBECEC
-  roseBar: [222, 122, 122] as Rgb,      // #DE7A7A
-  roseInk: [158, 42, 43] as Rgb,        // #9E2A2B
-  inkPrimary: [31, 41, 55] as Rgb,      // #1F2937
-  inkSecondary: [71, 85, 105] as Rgb,   // #475569
-  inkMuted: [100, 116, 139] as Rgb,     // #64748B
+  paperBg: [249, 250, 252] as Rgb,
+  surfaceTint: [241, 245, 249] as Rgb,
+  track: [227, 233, 240] as Rgb,
+  blue50: [237, 243, 252] as Rgb,
+  blue500: [88, 135, 212] as Rgb,
+  blue600: [61, 106, 184] as Rgb,
+  mango50: [253, 247, 231] as Rgb,
+  mango500: [240, 191, 89] as Rgb,
+  mango700: [140, 94, 11] as Rgb,
+  sageBg: [233, 245, 238] as Rgb,
+  sageBar: [108, 181, 138] as Rgb,
+  sageInk: [29, 99, 59] as Rgb,
+  butterBg: [253, 246, 227] as Rgb,
+  butterBar: [227, 179, 76] as Rgb,
+  butterInk: [138, 90, 8] as Rgb,
+  roseBg: [251, 236, 236] as Rgb,
+  roseBar: [222, 122, 122] as Rgb,
+  roseInk: [158, 42, 43] as Rgb,
+  inkPrimary: [31, 41, 55] as Rgb,
+  inkSecondary: [71, 85, 105] as Rgb,
+  inkMuted: [100, 116, 139] as Rgb,
 };
 
 function getFinalY(doc: jsPDF, fallback = 40): number {
@@ -48,9 +48,24 @@ function fmt(n: number, dec = 1): string {
   return Number.isFinite(n) ? n.toFixed(dec) : '-';
 }
 
+function sanitizeFileName(name: string): string {
+  return (
+    name
+      .trim()
+      .replace(/[\\/:*?"<>|]+/g, '')
+      .replace(/\s+/g, '_')
+      .slice(0, 60) || 'Siswa'
+  );
+}
+
+function toNumberIfNumeric(val: string): number | string {
+  const trimmed = String(val ?? '').trim();
+  if (/^\d+$/.test(trimmed)) return Number(trimmed);
+  return trimmed;
+}
+
 function drawPaperHeader(doc: jsPDF, eyebrow: string, title: string, subtitle: string): void {
   const pageW = doc.internal.pageSize.getWidth();
-  // Latar header kertas lembut + pita aksen pastel biru & golden mango di sisi atas
   doc.setFillColor(...PALETTE.surfaceTint);
   doc.rect(0, 0, pageW, 27, 'F');
   doc.setFillColor(...PALETTE.blue500);
@@ -74,7 +89,7 @@ function drawPaperHeader(doc: jsPDF, eyebrow: string, title: string, subtitle: s
   doc.text(subtitle, 14, 22.5);
 }
 
-function addPageFooters(doc: jsPDF, packageTitle: string): void {
+function addPageFooters(doc: jsPDF, result: CalculationOutput): void {
   const totalPages = doc.getNumberOfPages();
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
@@ -83,6 +98,10 @@ function addPageFooters(doc: jsPDF, packageTitle: string): void {
     month: 'short',
     year: 'numeric',
   });
+  const modeNote =
+    result.examMode === 'SKD'
+      ? 'SKD Passing Grade (TWK ≥ 65 · TIU ≥ 80 · TKP ≥ 156)'
+      : 'IRT 3PL Terkalibrasi SNPMB 2026';
 
   for (let p = 1; p <= totalPages; p++) {
     doc.setPage(p);
@@ -92,7 +111,7 @@ function addPageFooters(doc: jsPDF, packageTitle: string): void {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.5);
     doc.setTextColor(...PALETTE.inkMuted);
-    doc.text(`${packageTitle}  ·  IRT 3PL Terkalibrasi SNPMB 2026`, 14, pageH - 6.5);
+    doc.text(`${result.packageTitle}  ·  ${modeNote}`, 14, pageH - 6.5);
     doc.text(`Dicetak ${dateStr}  |  Halaman ${p} / ${totalPages}`, pageW - 14, pageH - 6.5, {
       align: 'right',
     });
@@ -103,6 +122,8 @@ function addPageFooters(doc: jsPDF, packageTitle: string): void {
  * 1. Export PDF Tabel Hasil TO & Peringkat Khusus Siswa Depok
  */
 export function exportDepokRankingPdf(result: CalculationOutput): void {
+  const isSkd = result.examMode === 'SKD';
+  const subs = result.activeSubtests;
   const depokStudents = result.students
     .filter((s) => s.isDepok && s.isActive)
     .sort((a, b) => (a.rankDepok ?? 9999) - (b.rankDepok ?? 9999));
@@ -112,26 +133,42 @@ export function exportDepokRankingPdf(result: CalculationOutput): void {
 
   drawPaperHeader(
     doc,
-    'Rekapitulasi Peringkat Cabang Depok',
+    `Rekapitulasi Peringkat Cabang Depok · ${result.jenisTo}`,
     `Hasil Try Out & Peringkat Siswa Depok — ${result.packageTitle}`,
-    `Model: IRT 3PL EM Terkalibrasi SNPMB 2026  ·  Siswa Depok Aktif: ${depokStudents.length}  ·  Total Peserta TO Aktif: ${result.activeParticipants}`
+    `${
+      isSkd
+        ? 'Penilaian SKD (TWK ≥ 65 · TIU ≥ 80 · TKP ≥ 156)'
+        : 'Model: IRT 3PL EM Terkalibrasi SNPMB 2026'
+    }  ·  Siswa Depok Aktif: ${depokStudents.length}  ·  Total Peserta Aktif: ${result.activeParticipants}`
   );
 
-  // 3 Kartu KPI Pastel di bawah Header
   const avgDepok =
     depokStudents.length > 0
       ? depokStudents.reduce((acc, s) => acc + s.averageScore, 0) / depokStudents.length
       : 0;
   const maxDepok = depokStudents[0]?.averageScore ?? 0;
   const minDepok = depokStudents[depokStudents.length - 1]?.averageScore ?? 0;
+  const pgCount = depokStudents.filter((s) => s.skdStatus === 'PG').length;
 
   const cardY = 31;
   const cardW = (pageW - 28 - 8) / 3;
-  const kpis: { label: string; val: string; bg: Rgb; ink: Rgb }[] = [
-    { label: 'RATA-RATA SKOR DEPOK', val: fmt(avgDepok, 2), bg: PALETTE.blue50, ink: PALETTE.blue600 },
-    { label: 'SKOR TERTINGGI DEPOK', val: fmt(maxDepok, 2), bg: PALETTE.mango50, ink: PALETTE.mango700 },
-    { label: 'SKOR TERENDAH DEPOK', val: fmt(minDepok, 2), bg: PALETTE.surfaceTint, ink: PALETTE.inkPrimary },
-  ];
+  const kpis: { label: string; val: string; bg: Rgb; ink: Rgb }[] = isSkd
+    ? [
+        { label: 'RATA-RATA TOTAL SKD DEPOK', val: fmt(avgDepok, 1), bg: PALETTE.blue50, ink: PALETTE.blue600 },
+        { label: 'TOTAL NILAI TERTINGGI', val: fmt(maxDepok, 0), bg: PALETTE.mango50, ink: PALETTE.mango700 },
+        {
+          label: 'LULUS PASSING GRADE (PG)',
+          val: `${pgCount} / ${depokStudents.length} siswa`,
+          bg: PALETTE.sageBg,
+          ink: PALETTE.sageInk,
+        },
+      ]
+    : [
+        { label: 'RATA-RATA SKOR DEPOK', val: fmt(avgDepok, 2), bg: PALETTE.blue50, ink: PALETTE.blue600 },
+        { label: 'SKOR TERTINGGI DEPOK', val: fmt(maxDepok, 2), bg: PALETTE.mango50, ink: PALETTE.mango700 },
+        { label: 'SKOR TERENDAH DEPOK', val: fmt(minDepok, 2), bg: PALETTE.surfaceTint, ink: PALETTE.inkPrimary },
+      ];
+
   kpis.forEach((k, i) => {
     const x = 14 + i * (cardW + 4);
     doc.setFillColor(...k.bg);
@@ -146,17 +183,32 @@ export function exportDepokRankingPdf(result: CalculationOutput): void {
     doc.text(k.val, x + 4, cardY + 10.6);
   });
 
-  const subs = result.activeSubtests;
-  const head = [['Rank Depok', 'Rank All', 'Nama Siswa', 'Kelas', 'Benar', ...subs, 'Rata-rata']];
+  const head = [
+    [
+      'Rank Depok',
+      'Rank All',
+      'Nama Siswa',
+      'Kelas',
+      'Benar',
+      ...subs,
+      isSkd ? 'Total' : 'Rata-rata',
+      ...(isSkd ? ['Status'] : []),
+    ],
+  ];
+
   const body = depokStudents.map((s) => [
     `#${s.rankDepok ?? '-'}`,
     `${s.rankAll ?? '-'}/${result.activeParticipants}`,
     s.displayName,
     s.kelas,
     `${s.totalBenar}/${s.totalSoal}`,
-    ...subs.map((k) => fmt(s.subtests[k].score, 1)),
-    fmt(s.averageScore, 2),
+    ...subs.map((k) => fmt(s.subtests[k].score, isSkd ? 0 : 1)),
+    fmt(s.averageScore, isSkd ? 0 : 2),
+    ...(isSkd ? [s.skdStatus ?? 'TL'] : []),
   ]);
+
+  const totalColIdx = 5 + subs.length;
+  const statusColIdx = isSkd ? totalColIdx + 1 : -1;
 
   const colStyles: Record<number, Record<string, unknown>> = {
     0: { halign: 'center', fontStyle: 'bold', cellWidth: 16 },
@@ -168,12 +220,15 @@ export function exportDepokRankingPdf(result: CalculationOutput): void {
   subs.forEach((_, idx) => {
     colStyles[5 + idx] = { halign: 'right' };
   });
-  colStyles[5 + subs.length] = {
+  colStyles[totalColIdx] = {
     halign: 'right',
     fontStyle: 'bold',
     fillColor: PALETTE.blue50,
     textColor: PALETTE.blue600,
   };
+  if (isSkd) {
+    colStyles[statusColIdx] = { halign: 'center', fontStyle: 'bold', cellWidth: 16 };
+  }
 
   autoTable(doc, {
     startY: 48,
@@ -197,10 +252,22 @@ export function exportDepokRankingPdf(result: CalculationOutput): void {
     },
     alternateRowStyles: { fillColor: PALETTE.paperBg },
     columnStyles: colStyles,
+    didParseCell: (data) => {
+      if (isSkd && data.section === 'body' && data.column.index === statusColIdx) {
+        const val = String(data.cell.raw);
+        if (val === 'PG') {
+          data.cell.styles.fillColor = PALETTE.sageBg;
+          data.cell.styles.textColor = PALETTE.sageInk;
+        } else {
+          data.cell.styles.fillColor = PALETTE.roseBg;
+          data.cell.styles.textColor = PALETTE.roseInk;
+        }
+      }
+    },
   });
 
-  addPageFooters(doc, result.packageTitle);
-  doc.save(`Peringkat_Depok_${result.packageTitle.replace(/\s+/g, '_')}.pdf`);
+  addPageFooters(doc, result);
+  doc.save(`Peringkat_Depok_${sanitizeFileName(result.packageTitle)}.pdf`);
 }
 
 /**
@@ -212,27 +279,36 @@ function renderSingleStudentReportPage(
   student: StudentResult,
   selectedSubtestFilter: SubtestKey | 'ALL' = 'ALL'
 ): void {
+  const isSkd = result.examMode === 'SKD';
   const pageW = doc.internal.pageSize.getWidth();
 
   drawPaperHeader(
     doc,
-    'Laporan Hasil & Diagnostik Materi Try Out UTBK',
+    `Laporan Hasil & Diagnostik Materi Try Out · ${result.jenisTo}`,
     student.displayName,
     `Paket: ${result.packageTitle}  ·  Akun: ${student.accountName}  ·  Kelas: ${student.kelas}`
   );
 
-  // 3 Kartu KPI Profil (Soft Pastel Blue, Mango, Surface Tint)
+  // 3 Kartu KPI Profil
   const kpiY = 31;
   const kpiW = (pageW - 28 - 8) / 3;
   const pctTotal = (student.totalBenar / Math.max(student.totalSoal, 1)) * 100;
   const cards: { label: string; value: string; sub: string; bg: Rgb; ink: Rgb }[] = [
-    {
-      label: 'RATA-RATA SKOR IRT',
-      value: fmt(student.averageScore, 1),
-      sub: `Benar ${student.totalBenar}/${student.totalSoal} (${fmt(pctTotal, 1)}%)`,
-      bg: PALETTE.blue50,
-      ink: PALETTE.blue600,
-    },
+    isSkd
+      ? {
+          label: 'TOTAL NILAI SKD',
+          value: `${fmt(student.averageScore, 0)} (${student.skdStatus ?? 'TL'})`,
+          sub: `Benar ${student.totalBenar}/${student.totalSoal} (${fmt(pctTotal, 1)}%)`,
+          bg: student.skdStatus === 'PG' ? PALETTE.sageBg : PALETTE.roseBg,
+          ink: student.skdStatus === 'PG' ? PALETTE.sageInk : PALETTE.roseInk,
+        }
+      : {
+          label: 'RATA-RATA SKOR IRT',
+          value: fmt(student.averageScore, 1),
+          sub: `Benar ${student.totalBenar}/${student.totalSoal} (${fmt(pctTotal, 1)}%)`,
+          bg: PALETTE.blue50,
+          ink: PALETTE.blue600,
+        },
     {
       label: 'PERINGKAT DEPOK',
       value: student.rankDepok ? `#${student.rankDepok}` : '-',
@@ -258,7 +334,7 @@ function renderSingleStudentReportPage(
     doc.setTextColor(...PALETTE.inkMuted);
     doc.text(c.label, x + 4, kpiY + 5);
     doc.setFont('times', 'bold');
-    doc.setFontSize(14);
+    doc.setFontSize(13.5);
     doc.setTextColor(...c.ink);
     doc.text(c.value, x + 4, kpiY + 11.8);
     doc.setFont('helvetica', 'normal');
@@ -267,49 +343,102 @@ function renderSingleStudentReportPage(
     doc.text(c.sub, x + 4, kpiY + 15.8);
   });
 
-  // Bagian 1: Skor 7 Subtes
+  // Bagian 1: Skor Per Subtes
   doc.setFont('times', 'bold');
   doc.setFontSize(10.5);
   doc.setTextColor(...PALETTE.inkPrimary);
   doc.text('1. Ringkasan Skor Per Subtes', 14, 56.5);
 
-  const subBody = result.activeSubtests.map((key) => {
-    const st = student.subtests[key];
-    const sum = result.subtestSummary[key];
-    return [
-      SUBTEST_LABELS[key],
-      `${st.benar} / ${st.totalSoal}`,
-      st.totalSoal > 0 ? `${fmt((st.benar / st.totalSoal) * 100, 1)}%` : '-',
-      fmt(st.score, 1),
-      sum.medianDepok !== null ? fmt(sum.medianDepok, 1) : '-',
-      fmt(sum.medianAll, 1),
-    ];
-  });
+  if (isSkd) {
+    const subBody = result.activeSubtests.map((key) => {
+      const st = student.subtests[key];
+      const sum = result.subtestSummary[key];
+      const minPg = SKD_PASSING_GRADES[key as 'TWK' | 'TIU' | 'TKP'];
+      return [
+        SUBTEST_LABELS[key],
+        `${st.benar} / ${st.totalSoal}`,
+        fmt(st.score, 0),
+        String(minPg),
+        st.passedPg ? 'PG' : 'TL',
+        sum.medianDepok !== null ? fmt(sum.medianDepok, 0) : '-',
+      ];
+    });
 
-  autoTable(doc, {
-    startY: 59,
-    margin: { left: 14, right: 14, bottom: 16 },
-    head: [['Subtes', 'Benar', 'Akurasi', 'Skor IRT', 'Med Depok', 'Med All']],
-    body: subBody,
-    theme: 'plain',
-    styles: {
-      font: 'helvetica',
-      fontSize: 8.2,
-      cellPadding: 2.4,
-      textColor: PALETTE.inkPrimary,
-      lineColor: PALETTE.track,
-      lineWidth: 0.15,
-    },
-    headStyles: { fillColor: PALETTE.surfaceTint, textColor: PALETTE.inkSecondary, fontStyle: 'bold' },
-    alternateRowStyles: { fillColor: PALETTE.paperBg },
-    columnStyles: {
-      1: { halign: 'center' },
-      2: { halign: 'center' },
-      3: { halign: 'right', fontStyle: 'bold', fillColor: PALETTE.blue50, textColor: PALETTE.blue600 },
-      4: { halign: 'right', textColor: PALETTE.inkSecondary },
-      5: { halign: 'right', textColor: PALETTE.inkMuted },
-    },
-  });
+    autoTable(doc, {
+      startY: 59,
+      margin: { left: 14, right: 14, bottom: 16 },
+      head: [['Subtes', 'Benar', 'Skor', 'Min. PG', 'Status', 'Med Depok']],
+      body: subBody,
+      theme: 'plain',
+      styles: {
+        font: 'helvetica',
+        fontSize: 8.2,
+        cellPadding: 2.4,
+        textColor: PALETTE.inkPrimary,
+        lineColor: PALETTE.track,
+        lineWidth: 0.15,
+      },
+      headStyles: { fillColor: PALETTE.surfaceTint, textColor: PALETTE.inkSecondary, fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: PALETTE.paperBg },
+      columnStyles: {
+        1: { halign: 'center' },
+        2: { halign: 'right', fontStyle: 'bold', fillColor: PALETTE.blue50, textColor: PALETTE.blue600 },
+        3: { halign: 'center', textColor: PALETTE.inkMuted },
+        4: { halign: 'center', fontStyle: 'bold' },
+        5: { halign: 'right', textColor: PALETTE.inkSecondary },
+      },
+      didParseCell: (data) => {
+        if (data.section === 'body' && data.column.index === 4) {
+          const val = String(data.cell.raw);
+          if (val === 'PG') {
+            data.cell.styles.fillColor = PALETTE.sageBg;
+            data.cell.styles.textColor = PALETTE.sageInk;
+          } else {
+            data.cell.styles.fillColor = PALETTE.roseBg;
+            data.cell.styles.textColor = PALETTE.roseInk;
+          }
+        }
+      },
+    });
+  } else {
+    const subBody = result.activeSubtests.map((key) => {
+      const st = student.subtests[key];
+      const sum = result.subtestSummary[key];
+      return [
+        SUBTEST_LABELS[key],
+        `${st.benar} / ${st.totalSoal}`,
+        st.totalSoal > 0 ? `${fmt((st.benar / st.totalSoal) * 100, 1)}%` : '-',
+        fmt(st.score, 1),
+        sum.medianDepok !== null ? fmt(sum.medianDepok, 1) : '-',
+        fmt(sum.medianAll, 1),
+      ];
+    });
+
+    autoTable(doc, {
+      startY: 59,
+      margin: { left: 14, right: 14, bottom: 16 },
+      head: [['Subtes', 'Benar', 'Akurasi', 'Skor IRT', 'Med Depok', 'Med All']],
+      body: subBody,
+      theme: 'plain',
+      styles: {
+        font: 'helvetica',
+        fontSize: 8.2,
+        cellPadding: 2.4,
+        textColor: PALETTE.inkPrimary,
+        lineColor: PALETTE.track,
+        lineWidth: 0.15,
+      },
+      headStyles: { fillColor: PALETTE.surfaceTint, textColor: PALETTE.inkSecondary, fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: PALETTE.paperBg },
+      columnStyles: {
+        1: { halign: 'center' },
+        2: { halign: 'center' },
+        3: { halign: 'right', fontStyle: 'bold', fillColor: PALETTE.blue50, textColor: PALETTE.blue600 },
+        4: { halign: 'right', textColor: PALETTE.inkSecondary },
+        5: { halign: 'right', textColor: PALETTE.inkMuted },
+      },
+    });
+  }
 
   // Bagian 2: Penguasaan Materi dengan Progress Bar Pastel
   const yAfterSub = getFinalY(doc) + 8;
@@ -374,7 +503,6 @@ function renderSingleStudentReportPage(
         }
       }
     },
-    // Gambar batang progress horizontal lembut di kolom Penguasaan
     didDrawCell: (data) => {
       if (data.section === 'body' && data.column.index === 3) {
         const rec = matSorted[data.row.index];
@@ -460,20 +588,8 @@ export function exportStudentReportPdf(
 ): void {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   renderSingleStudentReportPage(doc, result, student, selectedSubtestFilter);
-  addPageFooters(doc, result.packageTitle);
-  const safeName = student.displayName.replace(/[^a-zA-Z0-9]+/g, '_');
-  doc.save(`Rapor_${safeName}_${result.packageTitle.replace(/\s+/g, '_')}.pdf`);
-}
-
-/**
- * 3. Export PDF Batch Rapor Seluruh Siswa Depok
- */
-function sanitizeFileName(name: string): string {
-  return name
-    .trim()
-    .replace(/[\\/:*?"<>|]+/g, '')
-    .replace(/\s+/g, '_')
-    .slice(0, 60) || 'Siswa';
+  addPageFooters(doc, result);
+  doc.save(`Rapor_${sanitizeFileName(student.displayName)}_${sanitizeFileName(result.packageTitle)}.pdf`);
 }
 
 /**
@@ -504,13 +620,12 @@ export async function exportAllReportsZip(
     const student = targetStudents[i];
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     renderSingleStudentReportPage(doc, result, student, 'ALL');
-    addPageFooters(doc, result.packageTitle);
+    addPageFooters(doc, result);
 
     const rankNum = scope === 'depok' ? (student.rankDepok ?? i + 1) : (student.rankAll ?? i + 1);
     const rankPrefix = String(rankNum).padStart(padWidth, '0');
     const baseName = `${rankPrefix}_${sanitizeFileName(student.displayName)}`;
 
-    // Pastikan nama file unik jika ada nama siswa yang persis sama
     let fileName = `${baseName}.pdf`;
     let dup = 2;
     while (usedNames.has(fileName.toLowerCase())) {
@@ -524,7 +639,6 @@ export async function exportAllReportsZip(
 
     onProgress?.(i + 1, targetStudents.length);
 
-    // Beri jeda 1 tick tiap 5 siswa agar UI progress tetap responsif
     if ((i + 1) % 5 === 0) {
       await new Promise((resolve) => setTimeout(resolve, 0));
     }
@@ -547,44 +661,39 @@ export async function exportAllReportsZip(
 }
 
 /**
- * 4. Export Lengkap ke Excel (.xlsx) Multi-Sheet
- */
-function toNumberIfNumeric(val: string): number | string {
-  const trimmed = String(val ?? '').trim();
-  if (/^\d+$/.test(trimmed)) return Number(trimmed);
-  return trimmed;
-}
-
-/**
  * 4. Export Excel sesuai Data Structure Export TO.xlsx
- *    - Sheet 1: `riwayat_to` (khusus siswa Depok, JSON `pengerjaan` & `skor`, dinamis semua jenis TO)
+ *    - Sheet 1: `riwayat_to` (khusus siswa Depok, JSON `pengerjaan` & `skor`, dinamis UTBK/TKA/SKD)
  *    - Sheet 2: `soal_id` (sebaran materi 9 kolom berurutan)
  */
 export function exportFullExcel(result: CalculationOutput): void {
   const wb = XLSX.utils.book_new();
   const subs = result.activeSubtests;
 
-  // Sheet 1: riwayat_to (hanya siswa Depok aktif, urut peringkat Depok)
   const depokStudents = result.students
     .filter((s) => s.isDepok && s.isActive)
     .sort((a, b) => (a.rankDepok ?? 9999) - (b.rankDepok ?? 9999));
 
-  // Urutkan soal sesuai urutan asli file raw agar kunci JSON pengerjaan rapi
   const orderedItems = [...result.items].sort((a, b) => a.colIndex - b.colIndex);
 
   const riwayatRows = depokStudents.map((s) => {
-    // JSON object pengerjaan: {"23782": 1, "23783": 0, ...} (tanpa prefix "ID: ")
     const pengerjaanObj: Record<string, number> = {};
     for (const it of orderedItems) {
       pengerjaanObj[it.itemId] = s.responses[it.colIndex] === 1 ? 1 : 0;
     }
 
-    // JSON object skor: dinamis mengikuti subtes aktif (lowercase) + "rata-rata"
-    const skorObj: Record<string, number> = {};
-    for (const k of subs) {
-      skorObj[k.toLowerCase()] = Number(s.subtests[k].score.toFixed(2));
+    const skorObj: Record<string, number | string> = {};
+    if (result.examMode === 'SKD') {
+      for (const k of subs) {
+        skorObj[k.toLowerCase()] = Math.round(s.subtests[k].score);
+      }
+      skorObj['total'] = Math.round(s.averageScore);
+      skorObj['status'] = s.skdStatus ?? 'TL';
+    } else {
+      for (const k of subs) {
+        skorObj[k.toLowerCase()] = Number(s.subtests[k].score.toFixed(2));
+      }
+      skorObj['rata-rata'] = Number(s.averageScore.toFixed(2));
     }
-    skorObj['rata-rata'] = Number(s.averageScore.toFixed(2));
 
     return {
       id_siswa: s.idSiswa ? toNumberIfNumeric(s.idSiswa) : '',
@@ -625,7 +734,6 @@ export function exportFullExcel(result: CalculationOutput): void {
   ];
   XLSX.utils.book_append_sheet(wb, wsRiwayat, 'riwayat_to');
 
-  // Sheet 2: soal_id (9 kolom sesuai Data Structure Export TO.xlsx)
   const soalRows = orderedItems.map((it) => ({
     id: toNumberIfNumeric(it.itemId),
     paket: result.packageTitle,

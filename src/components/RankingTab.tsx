@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import { Download, FileText, Search, AlertTriangle, UserCheck } from 'lucide-react';
-import { CalculationOutput, SUBTEST_ORDER, StudentResult, SubtestKey } from '@/lib/constants';
+import { CalculationOutput, StudentResult, SubtestKey } from '@/lib/constants';
 import { exportAllReportsZip, exportDepokRankingPdf, exportFullExcel } from '@/lib/exporters';
 
 interface RankingTabProps {
@@ -11,10 +11,48 @@ interface RankingTabProps {
 }
 
 export default function RankingTab({ result, onSelectStudentForReport }: RankingTabProps) {
+  const isSkd = result.examMode === 'SKD';
   const [scope, setScope] = useState<'depok' | 'all'>(result.depokMatchedCount > 0 ? 'depok' : 'all');
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<'avg' | SubtestKey>('avg');
-    const [zipProgress, setZipProgress] = useState<{ current: number; total: number } | null>(null);
+  const [zipProgress, setZipProgress] = useState<{ current: number; total: number } | null>(null);
+
+  const rows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return result.students
+      .filter((s) => s.isActive && (scope === 'all' || s.isDepok))
+      .filter(
+        (s) =>
+          !q ||
+          s.displayName.toLowerCase().includes(q) ||
+          s.accountName.toLowerCase().includes(q) ||
+          s.kelas.toLowerCase().includes(q)
+      )
+      .sort((a, b) => {
+        if (sortBy === 'avg') {
+          if (isSkd) {
+            const pgDiff = (b.skdStatus === 'PG' ? 1 : 0) - (a.skdStatus === 'PG' ? 1 : 0);
+            if (pgDiff !== 0) return pgDiff;
+          }
+          return b.averageScore - a.averageScore;
+        }
+        return b.subtests[sortBy].score - a.subtests[sortBy].score;
+      });
+  }, [result.students, scope, search, sortBy, isSkd]);
+
+  const kpi = useMemo(() => {
+    const list = result.students.filter((s) => s.isActive && (scope === 'all' || s.isDepok));
+    if (list.length === 0) return { avg: 0, max: 0, min: 0, aberrant: 0, pgCount: 0 };
+    const scores = list.map((s) => s.averageScore);
+    const sum = scores.reduce((a, b) => a + b, 0);
+    return {
+      avg: sum / list.length,
+      max: Math.max(...scores),
+      min: Math.min(...scores),
+      aberrant: list.filter((s) => s.isAberrant).length,
+      pgCount: list.filter((s) => s.skdStatus === 'PG').length,
+    };
+  }, [result.students, scope]);
 
   const handleExportZip = async () => {
     if (zipProgress) return;
@@ -29,36 +67,6 @@ export default function RankingTab({ result, onSelectStudentForReport }: Ranking
       setZipProgress(null);
     }
   };
-
-  const rows = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return result.students
-      .filter((s) => s.isActive && (scope === 'all' || s.isDepok))
-      .filter(
-        (s) =>
-          !q ||
-          s.displayName.toLowerCase().includes(q) ||
-          s.accountName.toLowerCase().includes(q) ||
-          s.kelas.toLowerCase().includes(q)
-      )
-      .sort((a, b) => {
-        if (sortBy === 'avg') return b.averageScore - a.averageScore;
-        return b.subtests[sortBy].score - a.subtests[sortBy].score;
-      });
-  }, [result.students, scope, search, sortBy]);
-
-  const kpi = useMemo(() => {
-    const list = result.students.filter((s) => s.isActive && (scope === 'all' || s.isDepok));
-    if (list.length === 0) return { avg: 0, max: 0, min: 0, aberrant: 0 };
-    const scores = list.map((s) => s.averageScore);
-    const sum = scores.reduce((a, b) => a + b, 0);
-    return {
-      avg: sum / list.length,
-      max: Math.max(...scores),
-      min: Math.min(...scores),
-      aberrant: list.filter((s) => s.isAberrant).length,
-    };
-  }, [result.students, scope]);
 
   return (
     <div className="space-y-4 min-w-0">
@@ -76,31 +84,45 @@ export default function RankingTab({ result, onSelectStudentForReport }: Ranking
           </div>
           <div className="paper-card p-3.5 sm:p-4 bg-[#FDF7E7]">
             <p className="text-[10px] sm:text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#8C5E0B]">
-              Skor Tertinggi
+              {isSkd ? 'Total Tertinggi' : 'Skor Tertinggi'}
             </p>
             <p className="font-editorial text-[20px] sm:text-[22px] text-[#1F2937] mt-1 tabular-nums">
-              {kpi.max.toFixed(1)}
+              {isSkd ? kpi.max.toFixed(0) : kpi.max.toFixed(1)}
             </p>
             <p className="text-[11.5px] text-[#8C5E0B] mt-0.5">Peringkat #1</p>
           </div>
           <div className="paper-card p-3.5 sm:p-4">
             <p className="text-[10px] sm:text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B]">
-              Skor Terendah
+              {isSkd ? 'Total Terendah' : 'Skor Terendah'}
             </p>
             <p className="font-editorial text-[20px] sm:text-[22px] text-[#1F2937] mt-1 tabular-nums">
-              {kpi.min.toFixed(1)}
+              {isSkd ? kpi.min.toFixed(0) : kpi.min.toFixed(1)}
             </p>
             <p className="text-[11.5px] text-[#475569] mt-0.5">Peserta aktif</p>
           </div>
-          <div className="paper-card p-3.5 sm:p-4">
-            <p className="text-[10px] sm:text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B]">
-              Radar Pola (l_z)
-            </p>
-            <p className="font-editorial text-[20px] sm:text-[22px] text-[#9E2A2B] mt-1 tabular-nums">
-              {kpi.aberrant}
-            </p>
-            <p className="text-[11.5px] text-[#475569] mt-0.5">Perlu cek pola</p>
-          </div>
+          {isSkd ? (
+            <div className="paper-card p-3.5 sm:p-4 bg-[#E9F5EE]">
+              <p className="text-[10px] sm:text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#1D633B]">
+                Lulus Passing Grade
+              </p>
+              <p className="font-editorial text-[20px] sm:text-[22px] text-[#1D633B] mt-1 tabular-nums">
+                {kpi.pgCount}
+              </p>
+              <p className="text-[11.5px] text-[#1D633B] mt-0.5">
+                {rows.length > 0 ? `${Math.round((kpi.pgCount / rows.length) * 100)}% PG` : '0% PG'}
+              </p>
+            </div>
+          ) : (
+            <div className="paper-card p-3.5 sm:p-4">
+              <p className="text-[10px] sm:text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B]">
+                Radar Pola (l_z)
+              </p>
+              <p className="font-editorial text-[20px] sm:text-[22px] text-[#9E2A2B] mt-1 tabular-nums">
+                {kpi.aberrant}
+              </p>
+              <p className="text-[11.5px] text-[#475569] mt-0.5">Perlu cek pola</p>
+            </div>
+          )}
         </div>
       </div>
 
@@ -161,7 +183,7 @@ export default function RankingTab({ result, onSelectStudentForReport }: Ranking
               onChange={(e) => setSortBy(e.target.value as 'avg' | SubtestKey)}
               className="w-full sm:w-auto max-w-full min-w-0 truncate text-[12.5px] font-medium bg-[#F1F5F9] rounded-xl px-3 py-2 text-[#1F2937]"
             >
-              <option value="avg">Urut: Rata-rata Skor</option>
+              <option value="avg">{isSkd ? 'Urut: PG & Total Nilai' : 'Urut: Rata-rata Skor'}</option>
               {result.activeSubtests.map((k) => (
                 <option key={k} value={k}>
                   Urut: Skor {k}
@@ -180,7 +202,7 @@ export default function RankingTab({ result, onSelectStudentForReport }: Ranking
               <FileText className="w-4 h-4 shrink-0" />
               <span>PDF Peringkat</span>
             </button>
-                        <button
+            <button
               type="button"
               disabled={
                 Boolean(zipProgress) ||
@@ -192,7 +214,7 @@ export default function RankingTab({ result, onSelectStudentForReport }: Ranking
               <FileText className="w-4 h-4 shrink-0" />
               <span>
                 {zipProgress
-                  ? `Menyiapkan ZIP (${zipProgress.current}/${zipProgress.total})...`
+                  ? `ZIP (${zipProgress.current}/${zipProgress.total})...`
                   : scope === 'depok'
                   ? 'ZIP Rapor Depok'
                   : 'ZIP Rapor Semua'}
@@ -216,9 +238,7 @@ export default function RankingTab({ result, onSelectStudentForReport }: Ranking
           <table className="w-full text-[12.5px] sm:text-[13px] text-left border-collapse">
             <thead>
               <tr className="bg-[#F1F5F9] text-[#475569] text-[11px] uppercase tracking-wider">
-                <th scope="col" className="py-3 px-3 text-center font-semibold whitespace-nowrap">
-                  {scope === 'depok' ? 'Rank' : 'Rank'}
-                </th>
+                <th scope="col" className="py-3 px-3 text-center font-semibold whitespace-nowrap">Rank</th>
                 {scope === 'depok' && (
                   <th scope="col" className="py-3 px-2 text-center font-semibold whitespace-nowrap">All</th>
                 )}
@@ -228,8 +248,12 @@ export default function RankingTab({ result, onSelectStudentForReport }: Ranking
                 {result.activeSubtests.map((k) => (
                   <th key={k} scope="col" className="py-3 px-2 text-right font-semibold whitespace-nowrap">{k}</th>
                 ))}
-                <th scope="col" className="py-3 px-3 text-right font-semibold text-[#3D6AB8] whitespace-nowrap">Rata²</th>
-                <th scope="col" className="py-3 px-2 text-center font-semibold whitespace-nowrap">Pola</th>
+                <th scope="col" className="py-3 px-3 text-right font-semibold text-[#3D6AB8] whitespace-nowrap">
+                  {isSkd ? 'Total' : 'Rata²'}
+                </th>
+                <th scope="col" className="py-3 px-2 text-center font-semibold whitespace-nowrap">
+                  {isSkd ? 'Status' : 'Pola'}
+                </th>
                 <th scope="col" className="py-3 px-3 text-center font-semibold whitespace-nowrap">Rapor</th>
               </tr>
             </thead>
@@ -254,16 +278,35 @@ export default function RankingTab({ result, onSelectStudentForReport }: Ranking
                   <td className="py-3 px-2 text-center text-[#475569] whitespace-nowrap">
                     {s.totalBenar}/{s.totalSoal}
                   </td>
-                  {result.activeSubtests.map((k) => (
-                    <td key={k} className="py-3 px-2 text-right text-[#475569] whitespace-nowrap">
-                      {s.subtests[k].score.toFixed(1)}
-                    </td>
-                  ))}
+                  {result.activeSubtests.map((k) => {
+                    const st = s.subtests[k];
+                    const failPg = isSkd && st.passedPg === false;
+                    return (
+                      <td
+                        key={k}
+                        className={`py-3 px-2 text-right whitespace-nowrap ${
+                          failPg ? 'text-[#9E2A2B] font-semibold' : 'text-[#475569]'
+                        }`}
+                      >
+                        {isSkd ? st.score.toFixed(0) : st.score.toFixed(1)}
+                      </td>
+                    );
+                  })}
                   <td className="py-3 px-3 text-right font-bold text-[#3D6AB8] bg-[#EDF3FC]/40 whitespace-nowrap">
-                    {s.averageScore.toFixed(1)}
+                    {isSkd ? s.averageScore.toFixed(0) : s.averageScore.toFixed(1)}
                   </td>
                   <td className="py-3 px-2 text-center whitespace-nowrap">
-                    {s.isAberrant ? (
+                    {isSkd ? (
+                      <span
+                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                          s.skdStatus === 'PG'
+                            ? 'bg-[#E9F5EE] text-[#1D633B]'
+                            : 'bg-[#FBECEC] text-[#9E2A2B]'
+                        }`}
+                      >
+                        {s.skdStatus}
+                      </span>
+                    ) : s.isAberrant ? (
                       <span
                         title={`Person-Fit l_z = ${s.personFitLz.toFixed(2)}`}
                         className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#FBECEC] text-[#9E2A2B]"

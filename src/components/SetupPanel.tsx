@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   AlertCircle,
   X,
+  Award,
 } from 'lucide-react';
 import {
   CalibrationPresetKey,
@@ -23,6 +24,7 @@ import {
   SUBTEST_ORDER,
   ExamMode,
   getSubtestOrder,
+  SkdScoreMap,
 } from '@/lib/constants';
 import {
   buildDefaultManualRanges,
@@ -32,12 +34,15 @@ import {
   parseRawResponseFile,
   parseMultipleRawResponseFiles,
   parseMultipleMaterialFiles,
+  parseSkdScoreFile,
 } from '@/lib/parsers';
 
 type MaterialMap = Map<string, MaterialRecord>;
 
 interface SetupPanelProps {
   rawData: ParsedRawDataset | null;
+  skdScoreMap: SkdScoreMap;
+  onSkdScoresLoaded: (map: SkdScoreMap, fileName: string) => void
   materialMap: MaterialMap;
   depokRoster: DepokRosterEntry[];
   options: EngineOptions;
@@ -52,6 +57,8 @@ interface SetupPanelProps {
 
 export default function SetupPanel({
   rawData,
+  skdScoreMap,
+  onSkdScoresLoaded,
   materialMap,
   depokRoster,
   options,
@@ -63,6 +70,21 @@ export default function SetupPanel({
   onRunCalculation,
   onNotify,
 }: SetupPanelProps) {
+    const [skdFileName, setSkdFileName] = useState<string>('');
+
+  const handleSkdUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const map = await parseSkdScoreFile(file);
+      setSkdFileName(file.name);
+      onSkdScoresLoaded(map, file.name);
+      onNotify('info', `File Hasil SKD dimuat (${Math.round(map.size / 2)} peserta terbaca).`);
+    } catch (err) {
+      onNotify('error', err instanceof Error ? err.message : 'Gagal membaca file Hasil SKD.');
+    }
+    e.target.value = '';
+  };
   const [materialFileNames, setMaterialFileNames] = useState<string[]>([]);
   const [rosterPaste, setRosterPaste] = useState<string>('');
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -157,17 +179,24 @@ export default function SetupPanel({
 
   const activeSubtests = getSubtestOrder(options.examMode);
 
-  const handleExamModeChange = (mode: ExamMode) => {
+    const handleExamModeChange = (mode: ExamMode) => {
     if (mode === options.examMode) return;
-    const defaultTotal = mode === 'TKA' ? 85 : 160;
+    const defaultTotal = mode === 'TKA' ? 85 : mode === 'SKD' ? 110 : 160;
     onOptionsChange({
       ...options,
       examMode: mode,
       jenisTo: mode,
-      packageTitle: mode === 'TKA' ? 'TO TKA' : 'UTBK Try Out',
+      packageTitle: mode === 'TKA' ? 'TO TKA' : mode === 'SKD' ? 'TO SKD' : 'UTBK Try Out',
       manualRanges: buildDefaultManualRanges(rawData ? rawData.items.length : defaultTotal, mode),
     });
-    onNotify('info', `Mode diubah ke ${mode === 'TKA' ? 'TO TKA (MTK, ING, IND)' : 'UTBK-SNBT (7 Subtes)'}.`);
+    onNotify(
+      'info',
+      mode === 'SKD'
+        ? 'Mode diubah ke TO SKD (TWK, TIU, TKP · Non-IRT + Cek Passing Grade).'
+        : mode === 'TKA'
+        ? 'Mode diubah ke TO TKA (MTK, ING, IND).'
+        : 'Mode diubah ke UTBK-SNBT (7 Subtes).'
+    );
   };
 
   return (
@@ -179,10 +208,12 @@ export default function SetupPanel({
           <p className="text-[13px] text-[#475569]">
             {options.examMode === 'TKA'
               ? 'TO TKA (3 Mapel): Matematika (25), B. Inggris (30), B. Indonesia (30) · Kalibrasi acuan PK, LBE, LBI'
+              : options.examMode === 'SKD'
+              ? 'TO SKD (3 Subtes): TWK, TIU, TKP · Non-IRT + Cek Passing Grade'
               : 'UTBK-SNBT (7 Subtes): PU, PPU, PBM, PK, LBI, LBE, PM'}
           </p>
         </div>
-        <div className="grid grid-cols-2 sm:inline-flex bg-[#F1F5F9] p-1 rounded-xl shrink-0">
+        <div className="grid grid-cols-3 sm:inline-flex bg-[#F1F5F9] p-1 rounded-xl shrink-0">
           <button
             type="button"
             aria-pressed={options.examMode === 'UTBK'}
@@ -202,6 +233,16 @@ export default function SetupPanel({
             }`}
           >
             TO TKA (3 Mapel)
+          </button>
+          <button
+            type="button"
+            aria-pressed={options.examMode === 'SKD'}
+            onClick={() => handleExamModeChange('SKD')}
+            className={`px-3.5 py-2 rounded-lg text-[12.5px] font-semibold transition ${
+              options.examMode === 'SKD' ? 'bg-[#FCFDFE] text-[#3D6AB8] shadow-xs' : 'text-[#475569]'
+            }`}
+          >
+            TO SKD (3 Subtes)
           </button>
         </div>
       </div>
@@ -238,6 +279,40 @@ export default function SetupPanel({
             </div>
           )}
         </div>
+
+      {options.examMode === 'SKD' && (
+        <div className="paper-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-[#F1EEFA] text-[#56389E] flex items-center justify-center shrink-0">
+              <Award className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#56389E]">
+                Langkah 01B · Khusus SKD (Non-IRT)
+              </p>
+              <h2 className="font-editorial text-[15.5px] font-bold text-[#1F2937]">
+                File Hasil Skor SKD (TWK, TIU, TKP)
+              </h2>
+              <p className="text-[12px] text-[#475569] mt-0.5">
+                Unggah file hasil skor agar nilai TKP (1–5) & Total Nilai diambil presisi. Passing Grade:{' '}
+                <strong className="text-[#1F2937]">TWK ≥ 65 · TIU ≥ 80 · TKP ≥ 156</strong> (LULUS → PG, TIDAK LULUS → TL).
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:items-end gap-2 shrink-0">
+            <label className="inline-flex items-center justify-center px-4 py-2.5 rounded-xl text-[12.5px] font-semibold bg-[#F1EEFA] hover:bg-[#e5dff7] text-[#56389E] cursor-pointer transition">
+              <span>{skdFileName ? 'Ganti File Hasil SKD' : 'Pilih File Hasil SKD (.xlsx)'}</span>
+              <input type="file" accept=".xlsx,.xls,.csv" onChange={handleSkdUpload} className="sr-only" />
+            </label>
+            {skdScoreMap.size > 0 && (
+              <span className="text-[11.5px] font-semibold text-[#1D633B] bg-[#E9F5EE] px-3 py-1 rounded-full">
+                ✓ {skdFileName}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
 
         {/* 2. File Sebaran Materi */}
         <div className="paper-card p-4 sm:p-5 flex flex-col justify-between">

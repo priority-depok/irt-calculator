@@ -2,7 +2,12 @@
 
 import React, { useMemo, useState } from 'react';
 import { FileText, CheckCircle2, XCircle } from 'lucide-react';
-import { CalculationOutput, SUBTEST_ORDER, StudentResult, SubtestKey } from '@/lib/constants';
+import {
+  CalculationOutput,
+  SKD_PASSING_GRADES,
+  StudentResult,
+  SubtestKey,
+} from '@/lib/constants';
 import { exportStudentReportPdf } from '@/lib/exporters';
 
 interface StudentReportTabProps {
@@ -16,6 +21,7 @@ export default function StudentReportTab({
   selectedRawIndex,
   onChangeSelected,
 }: StudentReportTabProps) {
+  const isSkd = result.examMode === 'SKD';
   const [onlyDepokList, setOnlyDepokList] = useState(result.depokMatchedCount > 0);
   const [subFilter, setSubFilter] = useState<SubtestKey | 'ALL'>('ALL');
   const [answerFilter, setAnswerFilter] = useState<'all' | 'wrong' | 'right'>('wrong');
@@ -69,7 +75,7 @@ export default function StudentReportTab({
 
   return (
     <div className="space-y-4 min-w-0">
-      {/* Selector Siswa & CTA PDF (Fix Dropdown Overflow) */}
+      {/* Selector Siswa & CTA PDF */}
       <div className="paper-card p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
         <div className="flex flex-col sm:flex-row sm:items-center gap-3 min-w-0 flex-1">
           <select
@@ -81,7 +87,7 @@ export default function StudentReportTab({
             {selectableStudents.map((s) => (
               <option key={s.rawIndex} value={s.rawIndex}>
                 {s.isDepok ? `[Depok #${s.rankDepok}] ` : `[#${s.rankAll}] `}
-                {s.displayName} — {s.averageScore.toFixed(1)}
+                {s.displayName} — {isSkd ? `${s.averageScore.toFixed(0)} (${s.skdStatus})` : s.averageScore.toFixed(1)}
               </option>
             ))}
           </select>
@@ -107,12 +113,12 @@ export default function StudentReportTab({
         </button>
       </div>
 
-      {/* Kartu Profil & 7 Subtes */}
+      {/* Kartu Profil & Subtes */}
       <div className="paper-card p-4 sm:p-5">
         <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4 pb-5 border-b border-[#E3E9F0]/70">
           <div className="min-w-0">
             <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B]">
-              Rapor Diagnostik Individu
+              Rapor Diagnostik Individu · {result.jenisTo}
             </p>
             <h2 className="font-editorial text-[19px] sm:text-[21px] font-bold text-[#1F2937] mt-0.5 break-words">
               {student.displayName}
@@ -126,11 +132,16 @@ export default function StudentReportTab({
             </p>
           </div>
 
-          {/* 3 Kartu Ringkas (Grid 3 Kolom Rapi di Mobile) */}
-          <div className={`grid gap-2 tabular-nums w-full lg:w-auto shrink-0 ${student.rankDepok ? 'grid-cols-3' : 'grid-cols-2'}`}>
+          <div
+            className={`grid gap-2 tabular-nums w-full lg:w-auto shrink-0 ${
+              student.rankDepok ? 'grid-cols-3' : 'grid-cols-2'
+            }`}
+          >
             {student.rankDepok && (
               <div className="px-2.5 sm:px-4 py-2.5 rounded-xl bg-[#FDF7E7] text-center">
-                <div className="text-[9.5px] sm:text-[10.5px] font-bold uppercase tracking-wider text-[#8C5E0B]">Depok</div>
+                <div className="text-[9.5px] sm:text-[10.5px] font-bold uppercase tracking-wider text-[#8C5E0B]">
+                  Depok
+                </div>
                 <div className="font-editorial text-[16px] sm:text-[19px] text-[#1F2937]">
                   #{student.rankDepok}
                   <span className="text-[11px] font-sans text-[#8C5E0B]">/{result.depokMatchedCount}</span>
@@ -138,27 +149,60 @@ export default function StudentReportTab({
               </div>
             )}
             <div className="px-2.5 sm:px-4 py-2.5 rounded-xl bg-[#F1F5F9] text-center">
-              <div className="text-[9.5px] sm:text-[10.5px] font-bold uppercase tracking-wider text-[#64748B]">Rank All</div>
+              <div className="text-[9.5px] sm:text-[10.5px] font-bold uppercase tracking-wider text-[#64748B]">
+                Rank All
+              </div>
               <div className="font-editorial text-[16px] sm:text-[19px] text-[#1F2937]">
                 #{student.rankAll}
                 <span className="text-[11px] font-sans text-[#64748B]">/{result.activeParticipants}</span>
               </div>
             </div>
-            <div className="px-2.5 sm:px-4 py-2.5 rounded-xl bg-[#EDF3FC] text-center">
-              <div className="text-[9.5px] sm:text-[10.5px] font-bold uppercase tracking-wider text-[#3D6AB8]">Rata-rata</div>
-              <div className="font-editorial text-[17px] sm:text-[20px] font-bold text-[#3D6AB8]">
-                {student.averageScore.toFixed(1)}
+            <div
+              className={`px-2.5 sm:px-4 py-2.5 rounded-xl text-center ${
+                isSkd
+                  ? student.skdStatus === 'PG'
+                    ? 'bg-[#E9F5EE]'
+                    : 'bg-[#FBECEC]'
+                  : 'bg-[#EDF3FC]'
+              }`}
+            >
+              <div
+                className={`text-[9.5px] sm:text-[10.5px] font-bold uppercase tracking-wider ${
+                  isSkd
+                    ? student.skdStatus === 'PG'
+                      ? 'text-[#1D633B]'
+                      : 'text-[#9E2A2B]'
+                    : 'text-[#3D6AB8]'
+                }`}
+              >
+                {isSkd ? `Total (${student.skdStatus})` : 'Rata-rata'}
+              </div>
+              <div
+                className={`font-editorial text-[17px] sm:text-[20px] font-bold ${
+                  isSkd
+                    ? student.skdStatus === 'PG'
+                      ? 'text-[#1D633B]'
+                      : 'text-[#9E2A2B]'
+                    : 'text-[#3D6AB8]'
+                }`}
+              >
+                {isSkd ? student.averageScore.toFixed(0) : student.averageScore.toFixed(1)}
               </div>
             </div>
           </div>
         </div>
 
-        {/* 7 Kartu Skor Subtes (@container) */}
+        {/* Kartu Skor Per Subtes */}
         <div className="kpi-container mt-4">
-          <div className="kpi-grid kpi-grid-7 tabular-nums">
+          <div
+            className={`grid gap-3 tabular-nums ${
+              result.activeSubtests.length <= 3 ? 'grid-cols-1 sm:grid-cols-3' : 'kpi-grid kpi-grid-7'
+            }`}
+          >
             {result.activeSubtests.map((k) => {
               const st = student.subtests[k];
               const active = subFilter === k;
+              const pgMin = isSkd ? SKD_PASSING_GRADES[k as 'TWK' | 'TIU' | 'TKP'] : null;
               return (
                 <button
                   key={k}
@@ -169,8 +213,21 @@ export default function StudentReportTab({
                     active ? 'bg-[#FDF7E7] ring-2 ring-[#F0BF59]' : 'bg-[#F1F5F9] hover:bg-[#EDF3FC]'
                   }`}
                 >
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">{k}</div>
-                  <div className="font-editorial text-[19px] sm:text-[20px] text-[#1F2937] mt-1">{st.score.toFixed(1)}</div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">{k}</span>
+                    {isSkd && pgMin !== null && (
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          st.passedPg ? 'bg-[#E9F5EE] text-[#1D633B]' : 'bg-[#FBECEC] text-[#9E2A2B]'
+                        }`}
+                      >
+                        {st.passedPg ? 'PG' : 'TL'} (≥{pgMin})
+                      </span>
+                    )}
+                  </div>
+                  <div className="font-editorial text-[19px] sm:text-[20px] text-[#1F2937] mt-1">
+                    {isSkd ? st.score.toFixed(0) : st.score.toFixed(1)}
+                  </div>
                   <div className="text-[11.5px] text-[#475569] mt-0.5">
                     Benar {st.benar}/{st.totalSoal}
                   </div>
@@ -241,7 +298,7 @@ export default function StudentReportTab({
       <div className="paper-card overflow-hidden">
         <div className="p-4 bg-[#F1F5F9]/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
           <h3 className="font-editorial text-[15.5px] font-bold text-[#1F2937]">
-            Rincian Pencocokan Soal & Materi ({detailItems.length} soal)
+            Rincian Pencocokan Soal &amp; Materi ({detailItems.length} soal)
           </h3>
           <div className="grid grid-cols-3 sm:inline-flex bg-[#F1F5F9] p-1 rounded-xl">
             {(

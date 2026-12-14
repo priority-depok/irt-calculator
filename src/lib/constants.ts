@@ -1,4 +1,4 @@
-export type ExamMode = 'UTBK' | 'TKA';
+export type ExamMode = 'UTBK' | 'TKA' | 'SKD';
 
 export type SubtestKey =
   | 'PU'
@@ -10,15 +10,27 @@ export type SubtestKey =
   | 'PM'
   | 'MTK'
   | 'ING'
-  | 'IND';
+  | 'IND'
+  | 'TWK'
+  | 'TIU'
+  | 'TKP';
 
 export const UTBK_SUBTEST_ORDER: SubtestKey[] = ['PU', 'PPU', 'PBM', 'PK', 'LBI', 'LBE', 'PM'];
 export const TKA_SUBTEST_ORDER: SubtestKey[] = ['MTK', 'ING', 'IND'];
+export const SKD_SUBTEST_ORDER: SubtestKey[] = ['TWK', 'TIU', 'TKP'];
 export const SUBTEST_ORDER: SubtestKey[] = UTBK_SUBTEST_ORDER;
 
 export function getSubtestOrder(mode: ExamMode): SubtestKey[] {
-  return mode === 'TKA' ? TKA_SUBTEST_ORDER : UTBK_SUBTEST_ORDER;
+  if (mode === 'TKA') return TKA_SUBTEST_ORDER;
+  if (mode === 'SKD') return SKD_SUBTEST_ORDER;
+  return UTBK_SUBTEST_ORDER;
 }
+
+export const SKD_PASSING_GRADES: Record<'TWK' | 'TIU' | 'TKP', number> = {
+  TWK: 65,
+  TIU: 80,
+  TKP: 156,
+};
 
 export const SUBTEST_LABELS: Record<SubtestKey, string> = {
   PU: 'Penalaran Umum (PU)',
@@ -31,6 +43,9 @@ export const SUBTEST_LABELS: Record<SubtestKey, string> = {
   MTK: 'Matematika (TKA)',
   ING: 'Bahasa Inggris (TKA)',
   IND: 'Bahasa Indonesia (TKA)',
+  TWK: 'Tes Wawasan Kebangsaan (TWK)',
+  TIU: 'Tes Intelegensi Umum (TIU)',
+  TKP: 'Tes Karakteristik Pribadi (TKP)',
 };
 
 export interface JsbParam {
@@ -58,6 +73,9 @@ export const JSB_SNPMB_2026: Record<SubtestKey, JsbParam> = {
   MTK: JSB_PK,
   ING: JSB_LBE,
   IND: JSB_LBI,
+  TWK: { a: 0, b: 1, loc: 0, scale: 150, officialMean: 65, officialSd: 25 },
+  TIU: { a: 0, b: 1, loc: 0, scale: 175, officialMean: 80, officialSd: 30 },
+  TKP: { a: 0, b: 1, loc: 0, scale: 225, officialMean: 156, officialSd: 25 },
 };
 
 export interface SubtestCalibration {
@@ -78,6 +96,9 @@ export const PRESET_PROYEKSI_A: Record<SubtestKey, SubtestCalibration> = {
   MTK: { mu: 1.31, sigma: 0.95 }, // Acuan PK
   ING: { mu: 0.98, sigma: 1.27 }, // Acuan LBE
   IND: { mu: 0.49, sigma: 1.23 }, // Acuan LBI
+  TWK: { mu: 0.0, sigma: 1.0 },
+  TIU: { mu: 0.0, sigma: 1.0 },
+  TKP: { mu: 0.0, sigma: 1.0 },
 };
 
 export const PRESET_KESIAPAN: Record<SubtestKey, SubtestCalibration> = {
@@ -91,6 +112,9 @@ export const PRESET_KESIAPAN: Record<SubtestKey, SubtestCalibration> = {
   MTK: { mu: 1.01, sigma: 0.95 }, // Acuan PK
   ING: { mu: 0.68, sigma: 1.15 }, // Acuan LBE
   IND: { mu: 0.19, sigma: 1.15 }, // Acuan LBI
+  TWK: { mu: 0.0, sigma: 1.0 },
+  TIU: { mu: 0.0, sigma: 1.0 },
+  TKP: { mu: 0.0, sigma: 1.0 },
 };
 
 export const PRESET_LOKAL: Record<SubtestKey, SubtestCalibration> = {
@@ -104,6 +128,9 @@ export const PRESET_LOKAL: Record<SubtestKey, SubtestCalibration> = {
   MTK: { mu: 0.0, sigma: 1.0 },
   ING: { mu: 0.0, sigma: 1.0 },
   IND: { mu: 0.0, sigma: 1.0 },
+  TWK: { mu: 0.0, sigma: 1.0 },
+  TIU: { mu: 0.0, sigma: 1.0 },
+  TKP: { mu: 0.0, sigma: 1.0 },
 };
 
 export interface RawItemHeader {
@@ -184,6 +211,18 @@ export interface ItemAnalysisResult {
   excludedFromScoring: boolean;
 }
 
+export interface SkdScoreRecord {
+  name: string;
+  cabang: string;
+  twk: number;
+  tiu: number;
+  tkp: number;
+  total: number;
+  status: 'PG' | 'TL';
+}
+
+export type SkdScoreMap = Map<string, SkdScoreRecord>;
+
 export interface StudentSubtestResult {
   benar: number;
   totalSoal: number;
@@ -191,6 +230,7 @@ export interface StudentSubtestResult {
   zLocal: number;
   zNational: number;
   score: number;
+  passedPg?: boolean | null; // Khusus SKD (true = PG, false = TL)
 }
 
 export interface StudentResult {
@@ -205,7 +245,9 @@ export interface StudentResult {
   totalBenar: number;
   totalSoal: number;
   subtests: Record<SubtestKey, StudentSubtestResult>;
-  averageScore: number;
+  averageScore: number;         // UTBK/TKA = Rata-rata; SKD = Total Nilai
+  skdStatus?: 'PG' | 'TL' | null;
+  skdFromResultFile?: boolean;
   rankAll: number | null;
   rankDepok: number | null;
   personFitLz: number;
@@ -256,7 +298,6 @@ export interface CalculationOutput {
   >;
 }
 
-// Nama subtes lengkap tanpa akronim (untuk kolom `subtes` di sheet `soal_id`)
 export const SUBTEST_FULL_NAMES: Record<SubtestKey, string> = {
   PU: 'Penalaran Umum',
   PPU: 'Pengetahuan dan Pemahaman Umum',
@@ -268,9 +309,11 @@ export const SUBTEST_FULL_NAMES: Record<SubtestKey, string> = {
   MTK: 'Matematika',
   ING: 'Bahasa Inggris',
   IND: 'Bahasa Indonesia',
+  TWK: 'Tes Wawasan Kebangsaan',
+  TIU: 'Tes Intelegensi Umum',
+  TKP: 'Tes Karakteristik Pribadi',
 };
 
-// Kategori default jika kolom Kategori tidak ada di file Sebaran Materi
 export const SUBTEST_DEFAULT_KATEGORI: Record<SubtestKey, string> = {
   PU: 'Tes Potensi Skolastik',
   PPU: 'Tes Potensi Skolastik',
@@ -282,4 +325,7 @@ export const SUBTEST_DEFAULT_KATEGORI: Record<SubtestKey, string> = {
   MTK: 'TKA',
   ING: 'TKA',
   IND: 'TKA',
+  TWK: 'SKD',
+  TIU: 'SKD',
+  TKP: 'SKD',
 };

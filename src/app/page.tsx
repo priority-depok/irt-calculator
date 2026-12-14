@@ -10,6 +10,7 @@ import {
   PRESET_KESIAPAN,
   ParsedRawDataset,
   StudentResult,
+  SkdScoreMap,
 } from '@/lib/constants';
 import { buildDefaultManualRanges } from '@/lib/parsers';
 import { runIrtPipeline } from '@/lib/irtEngine';
@@ -37,6 +38,7 @@ function runWithViewTransition(updateFn: () => void): void {
 
 export default function HomePage() {
   const [rawData, setRawData] = useState<ParsedRawDataset | null>(null);
+  const [skdScoreMap, setSkdScoreMap] = useState<SkdScoreMap>(() => new Map());
   const [materialMap, setMaterialMap] = useState<MaterialMap>(() => new Map());
   const [depokRoster, setDepokRoster] = useState<DepokRosterEntry[]>([]);
   const [options, setOptions] = useState<EngineOptions>({
@@ -77,7 +79,7 @@ export default function HomePage() {
     setIsCalculating(true);
     setTimeout(() => {
       try {
-        const out = runIrtPipeline(rawData, materialMap, depokRoster, options);
+          const out = runIrtPipeline(rawData, materialMap, depokRoster, options, skdScoreMap);
         runWithViewTransition(() => {
           setResult(out);
           setActiveTab('ranking');
@@ -201,6 +203,8 @@ export default function HomePage() {
         {activeTab === 'setup' && (
           <SetupPanel
             rawData={rawData}
+            skdScoreMap={skdScoreMap}
+            onSkdScoresLoaded={setSkdScoreMap}
             materialMap={materialMap}
             depokRoster={depokRoster}
             options={options}
