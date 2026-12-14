@@ -6,11 +6,11 @@ import {
   CalculationOutput,
   DepokRosterEntry,
   EngineOptions,
-  MaterialRecord,
+  MaterialMap,
   PRESET_KESIAPAN,
   ParsedRawDataset,
-  StudentResult,
   SkdScoreMap,
+  StudentResult,
 } from '@/lib/constants';
 import { buildDefaultManualRanges } from '@/lib/parsers';
 import { runIrtPipeline } from '@/lib/irtEngine';
@@ -19,7 +19,6 @@ import RankingTab from '@/components/RankingTab';
 import ItemAnalysisTab from '@/components/ItemAnalysisTab';
 import StudentReportTab from '@/components/StudentReportTab';
 
-type MaterialMap = Map<string, MaterialRecord>;
 type NavTabId = 'setup' | 'ranking' | 'items' | 'report';
 
 function runWithViewTransition(updateFn: () => void): void {
@@ -38,9 +37,10 @@ function runWithViewTransition(updateFn: () => void): void {
 
 export default function HomePage() {
   const [rawData, setRawData] = useState<ParsedRawDataset | null>(null);
-  const [skdScoreMap, setSkdScoreMap] = useState<SkdScoreMap>(() => new Map());
   const [materialMap, setMaterialMap] = useState<MaterialMap>(() => new Map());
   const [depokRoster, setDepokRoster] = useState<DepokRosterEntry[]>([]);
+  const [skdScoreMap, setSkdScoreMap] = useState<SkdScoreMap>(() => new Map());
+
   const [options, setOptions] = useState<EngineOptions>({
     examMode: 'UTBK',
     jenisTo: 'UTBK',
@@ -49,7 +49,7 @@ export default function HomePage() {
     calibration: { ...PRESET_KESIAPAN },
     useRobustZ: true,
     dropNegativeRpbis: false,
-    manualRanges: buildDefaultManualRanges(160),
+    manualRanges: buildDefaultManualRanges(160, 'UTBK'),
     manualEssayNumbers: '',
     packageTitle: 'UTBK Try Out',
   });
@@ -79,7 +79,7 @@ export default function HomePage() {
     setIsCalculating(true);
     setTimeout(() => {
       try {
-          const out = runIrtPipeline(rawData, materialMap, depokRoster, options, skdScoreMap);
+        const out = runIrtPipeline(rawData, materialMap, depokRoster, options, skdScoreMap);
         runWithViewTransition(() => {
           setResult(out);
           setActiveTab('ranking');
@@ -89,7 +89,7 @@ export default function HomePage() {
           `Selesai! ${out.activeParticipants} siswa aktif dihitung (${out.depokMatchedCount} siswa Depok cocok).`
         );
       } catch (err) {
-        notify('error', err instanceof Error ? err.message : 'Terjadi kesalahan saat menghitung IRT.');
+        notify('error', err instanceof Error ? err.message : 'Terjadi kesalahan saat memproses perhitungan.');
       } finally {
         setIsCalculating(false);
       }
@@ -144,10 +144,10 @@ export default function HomePage() {
           </div>
           <div className="min-w-0">
             <p className="text-[10px] sm:text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#64748B] truncate">
-              SNPMB 2026 Calibrated Engine
+              SNPMB 2026 Calibrated · UTBK / TKA / SKD
             </p>
             <h1 className="font-editorial text-[18px] sm:text-[22px] font-bold text-[#1F2937] leading-tight">
-              Kalkulator IRT 3PL & Diagnostik UTBK
+              Kalkulator Skor &amp; Diagnostik Try Out
             </h1>
           </div>
         </div>
@@ -187,7 +187,7 @@ export default function HomePage() {
       {result && (
         <div className="max-w-7xl mx-auto px-3.5 sm:px-6 mb-4 flex flex-wrap items-center gap-2 text-[11.5px] sm:text-[12px]">
           <span className="px-3 py-1 rounded-full bg-[#FCFDFE] text-[#475569] font-medium paper-card max-w-full truncate">
-            Paket: <strong className="text-[#1F2937]">{result.packageTitle}</strong>
+            [{result.jenisTo}] <strong className="text-[#1F2937]">{result.packageTitle}</strong>
           </span>
           <span className="px-3 py-1 rounded-full bg-[#E9F5EE] text-[#1D633B] font-semibold">
             {result.activeParticipants} Aktif ({result.zeroParticipants} kosong)
@@ -203,15 +203,15 @@ export default function HomePage() {
         {activeTab === 'setup' && (
           <SetupPanel
             rawData={rawData}
-            skdScoreMap={skdScoreMap}
-            onSkdScoresLoaded={setSkdScoreMap}
             materialMap={materialMap}
             depokRoster={depokRoster}
+            skdScoreMap={skdScoreMap}
             options={options}
             isCalculating={isCalculating}
             onRawLoaded={setRawData}
             onMaterialLoaded={(map) => setMaterialMap(map)}
             onRosterLoaded={setDepokRoster}
+            onSkdScoresLoaded={(map) => setSkdScoreMap(map)}
             onOptionsChange={setOptions}
             onRunCalculation={handleRun}
             onNotify={notify}
@@ -233,7 +233,7 @@ export default function HomePage() {
         )}
       </main>
 
-      {/* Mobile Bottom Solid Capsule Navbar (Icon-First + Safe Area) */}
+      {/* Mobile Bottom Solid Capsule Navbar */}
       <nav
         aria-label="Navigasi Mobile"
         role="tablist"

@@ -48,6 +48,38 @@ export const SUBTEST_LABELS: Record<SubtestKey, string> = {
   TKP: 'Tes Karakteristik Pribadi (TKP)',
 };
 
+export const SUBTEST_FULL_NAMES: Record<SubtestKey, string> = {
+  PU: 'Penalaran Umum',
+  PPU: 'Pengetahuan dan Pemahaman Umum',
+  PBM: 'Pemahaman Bacaan dan Menulis',
+  PK: 'Pengetahuan Kuantitatif',
+  LBI: 'Literasi dalam Bahasa Indonesia',
+  LBE: 'Literasi dalam Bahasa Inggris',
+  PM: 'Penalaran Matematika',
+  MTK: 'Matematika',
+  ING: 'Bahasa Inggris',
+  IND: 'Bahasa Indonesia',
+  TWK: 'Tes Wawasan Kebangsaan',
+  TIU: 'Tes Intelegensi Umum',
+  TKP: 'Tes Karakteristik Pribadi',
+};
+
+export const SUBTEST_DEFAULT_KATEGORI: Record<SubtestKey, string> = {
+  PU: 'Tes Potensi Skolastik',
+  PPU: 'Tes Potensi Skolastik',
+  PBM: 'Tes Potensi Skolastik',
+  PK: 'Tes Potensi Skolastik',
+  LBI: 'Tes Literasi',
+  LBE: 'Tes Literasi',
+  PM: 'Tes Literasi',
+  MTK: 'TKA',
+  ING: 'TKA',
+  IND: 'TKA',
+  TWK: 'SKD',
+  TIU: 'SKD',
+  TKP: 'SKD',
+};
+
 export interface JsbParam {
   a: number;
   b: number;
@@ -93,9 +125,9 @@ export const PRESET_PROYEKSI_A: Record<SubtestKey, SubtestCalibration> = {
   LBI: { mu: 0.49, sigma: 1.23 },
   LBE: { mu: 0.98, sigma: 1.27 },
   PM:  { mu: 0.63, sigma: 1.20 },
-  MTK: { mu: 1.31, sigma: 0.95 }, // Acuan PK
-  ING: { mu: 0.98, sigma: 1.27 }, // Acuan LBE
-  IND: { mu: 0.49, sigma: 1.23 }, // Acuan LBI
+  MTK: { mu: 1.31, sigma: 0.95 },
+  ING: { mu: 0.98, sigma: 1.27 },
+  IND: { mu: 0.49, sigma: 1.23 },
   TWK: { mu: 0.0, sigma: 1.0 },
   TIU: { mu: 0.0, sigma: 1.0 },
   TKP: { mu: 0.0, sigma: 1.0 },
@@ -109,9 +141,9 @@ export const PRESET_KESIAPAN: Record<SubtestKey, SubtestCalibration> = {
   LBI: { mu: 0.19, sigma: 1.15 },
   LBE: { mu: 0.68, sigma: 1.15 },
   PM:  { mu: 0.33, sigma: 1.15 },
-  MTK: { mu: 1.01, sigma: 0.95 }, // Acuan PK
-  ING: { mu: 0.68, sigma: 1.15 }, // Acuan LBE
-  IND: { mu: 0.19, sigma: 1.15 }, // Acuan LBI
+  MTK: { mu: 1.01, sigma: 0.95 },
+  ING: { mu: 0.68, sigma: 1.15 },
+  IND: { mu: 0.19, sigma: 1.15 },
   TWK: { mu: 0.0, sigma: 1.0 },
   TIU: { mu: 0.0, sigma: 1.0 },
   TKP: { mu: 0.0, sigma: 1.0 },
@@ -175,6 +207,18 @@ export interface DepokRosterEntry {
   kelas?: string;
 }
 
+export interface SkdScoreRecord {
+  name: string;
+  cabang: string;
+  twk: number;
+  tiu: number;
+  tkp: number;
+  total: number;
+  status: 'PG' | 'TL';
+}
+
+export type SkdScoreMap = Map<string, SkdScoreRecord>;
+
 export interface EngineOptions {
   examMode: ExamMode;
   jenisTo: string;
@@ -211,18 +255,6 @@ export interface ItemAnalysisResult {
   excludedFromScoring: boolean;
 }
 
-export interface SkdScoreRecord {
-  name: string;
-  cabang: string;
-  twk: number;
-  tiu: number;
-  tkp: number;
-  total: number;
-  status: 'PG' | 'TL';
-}
-
-export type SkdScoreMap = Map<string, SkdScoreRecord>;
-
 export interface StudentSubtestResult {
   benar: number;
   totalSoal: number;
@@ -230,7 +262,7 @@ export interface StudentSubtestResult {
   zLocal: number;
   zNational: number;
   score: number;
-  passedPg?: boolean | null; // Khusus SKD (true = PG, false = TL)
+  passedPg?: boolean | null;
 }
 
 export interface StudentResult {
@@ -245,7 +277,7 @@ export interface StudentResult {
   totalBenar: number;
   totalSoal: number;
   subtests: Record<SubtestKey, StudentSubtestResult>;
-  averageScore: number;         // UTBK/TKA = Rata-rata; SKD = Total Nilai
+  averageScore: number;
   skdStatus?: 'PG' | 'TL' | null;
   skdFromResultFile?: boolean;
   rankAll: number | null;
@@ -297,35 +329,3 @@ export interface CalculationOutput {
     }
   >;
 }
-
-export const SUBTEST_FULL_NAMES: Record<SubtestKey, string> = {
-  PU: 'Penalaran Umum',
-  PPU: 'Pengetahuan dan Pemahaman Umum',
-  PBM: 'Pemahaman Bacaan dan Menulis',
-  PK: 'Pengetahuan Kuantitatif',
-  LBI: 'Literasi dalam Bahasa Indonesia',
-  LBE: 'Literasi dalam Bahasa Inggris',
-  PM: 'Penalaran Matematika',
-  MTK: 'Matematika',
-  ING: 'Bahasa Inggris',
-  IND: 'Bahasa Indonesia',
-  TWK: 'Tes Wawasan Kebangsaan',
-  TIU: 'Tes Intelegensi Umum',
-  TKP: 'Tes Karakteristik Pribadi',
-};
-
-export const SUBTEST_DEFAULT_KATEGORI: Record<SubtestKey, string> = {
-  PU: 'Tes Potensi Skolastik',
-  PPU: 'Tes Potensi Skolastik',
-  PBM: 'Tes Potensi Skolastik',
-  PK: 'Tes Potensi Skolastik',
-  LBI: 'Tes Literasi',
-  LBE: 'Tes Literasi',
-  PM: 'Tes Literasi',
-  MTK: 'TKA',
-  ING: 'TKA',
-  IND: 'TKA',
-  TWK: 'SKD',
-  TIU: 'SKD',
-  TKP: 'SKD',
-};

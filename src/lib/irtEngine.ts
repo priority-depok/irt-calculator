@@ -6,18 +6,18 @@ import {
   JSB_SNPMB_2026,
   MaterialMap,
   ParsedRawDataset,
+  SKD_PASSING_GRADES,
+  SKD_SUBTEST_ORDER,
+  SUBTEST_DEFAULT_KATEGORI,
+  SkdScoreMap,
+  SkdScoreRecord,
   StudentResult,
   StudentSubtestResult,
   SubtestKey,
   TKA_SUBTEST_ORDER,
   TopicStat,
   UTBK_SUBTEST_ORDER,
-  SUBTEST_DEFAULT_KATEGORI,
   getSubtestOrder,
-  SKD_SUBTEST_ORDER,
-  SkdScoreMap,
-  SkdScoreRecord,
-  SKD_PASSING_GRADES,
 } from './constants';
 import { normalizeAccountKey, normalizeText, parseNumberRanges } from './parsers';
 
@@ -122,7 +122,7 @@ function matchDepokRoster(
   if (roster.length === 0) {
     rawStudents.forEach((st, idx) => {
       if (normalizeText(st.cabang).includes('depok')) {
-                matchedByRawIdx.set(idx, {
+        matchedByRawIdx.set(idx, {
           idSiswa: '',
           namaLengkap: st.accountName,
           akun: st.accountName,
@@ -202,7 +202,14 @@ export function runIrtPipeline(
   options: EngineOptions,
   skdScoreMap?: SkdScoreMap
 ): CalculationOutput {
-    const isSkd = options.examMode === 'SKD';
+  const isSkd = options.examMode === 'SKD';
+  const activeSubtests = getSubtestOrder(options.examMode);
+  const activeSet = new Set<SubtestKey>(activeSubtests);
+  const nStudents = raw.students.length;
+  const nItems = raw.items.length;
+
+  const { matchedByRawIdx, unmatchedRoster } = matchDepokRoster(raw.students, depokRoster);
+  const depokRawIndices = new Set<number>(matchedByRawIdx.keys());
 
   const lookupSkd = (accountName: string, displayName: string): SkdScoreRecord | undefined => {
     if (!skdScoreMap || skdScoreMap.size === 0) return undefined;
@@ -213,14 +220,6 @@ export function runIrtPipeline(
       skdScoreMap.get(normalizeAccountKey(displayName))
     );
   };
-
-  const activeSubtests = getSubtestOrder(options.examMode);
-  const activeSet = new Set<SubtestKey>(activeSubtests);
-  const nStudents = raw.students.length;
-  const nItems = raw.items.length;
-
-  const { matchedByRawIdx, unmatchedRoster } = matchDepokRoster(raw.students, depokRoster);
-  const depokRawIndices = new Set<number>(matchedByRawIdx.keys());
 
   const manualNoToSubtes = new Map<number, SubtestKey>();
   activeSubtests.forEach((subKey) => {
@@ -243,7 +242,6 @@ export function runIrtPipeline(
     };
   });
 
-  // Prioritas pemetaan subtes: 1) Sebaran Materi (by ID), 2) Deteksi Nama File (TKA terpisah), 3) Rentang Manual
   const itemMeta = raw.items.map((hdr) => {
     const mat = materialMap.get(hdr.itemId);
     const matSubtes = mat?.subtes && activeSet.has(mat.subtes) ? mat.subtes : null;
@@ -252,14 +250,16 @@ export function runIrtPipeline(
 
     const isManualEssay = manualEssaySet.has(hdr.noUrut);
     const jenisSoal = isManualEssay ? 'Essay' : mat?.jenisSoal ?? 'Pilihan Ganda';
+    const kategori =
+      mat?.kategori || (subtes ? SUBTEST_DEFAULT_KATEGORI[subtes] : options.jenisTo || options.examMode);
     if (subtes) {
       subtestItemColIndices[subtes].push(hdr.colIndex);
     }
     return {
       hdr,
-      kategori: mat?.kategori || (subtes ? SUBTEST_DEFAULT_KATEGORI[subtes] : options.jenisTo || options.examMode),
       subtes,
       noSubtes: mat?.noSubtes ?? 0,
+      kategori,
       jenisSoal,
       materi: mat?.materi ?? 'Belum Dipetakan',
       subMateri: mat?.subMateri ?? '-',
@@ -277,7 +277,6 @@ export function runIrtPipeline(
 
   const totalBenarAll = raw.students.map((s) => s.totalBenar);
   const activeMask = totalBenarAll.map((t) => t > 0);
-  const activeCount = activeMask.filter(Boolean).length;
 
   const D = 1.7;
   const grid41 = Array.from({ length: 41 }, (_, k) => -4 + (8 * k) / 40);
@@ -297,7 +296,6 @@ export function runIrtPipeline(
   const validItemColsGlobal: { colIndex: number; pAll: number }[] = [];
 
   for (const subKey of activeSubtests) {
-    
     const cols = subtestItemColIndices[subKey];
     const m = cols.length;
     if (m === 0) continue;
@@ -374,6 +372,7 @@ export function runIrtPipeline(
       aVec[j] = rPb <= 0 ? 0.15 : clamp(rBis / Math.sqrt(1 - rBis * rBis), 0.15, 2.2);
     }
 
+    // Cabang SKD: Non-IRT, skor langsung diambil dari File Hasil SKD (TWK, TIU, TKP)
     if (isSkd) {
       const pgThreshold = SKD_PASSING_GRADES[subKey as 'TWK' | 'TIU' | 'TKP'] ?? 0;
       const subResults: StudentSubtestResult[] = new Array(nStudents);
@@ -388,7 +387,6 @@ export function runIrtPipeline(
         if (rec) {
           score = subKey === 'TWK' ? rec.twk : subKey === 'TIU' ? rec.tiu : rec.tkp;
         } else {
-          // Fallback jika tidak ada di file hasil SKD: 5 poin per benar
           score = subSum[i] * 5;
         }
         const passedPg = score >= pgThreshold;
@@ -451,6 +449,7 @@ export function runIrtPipeline(
       continue;
     }
 
+    // Cabang UTBK & TKA: IRT 3PL EM + EAP 61-titik
     const usedLocalIdx: number[] = [];
     for (let j = 0; j < m; j++) {
       if (!options.dropNegativeRpbis || rPbisArr[j] > 0) usedLocalIdx.push(j);
@@ -660,8 +659,8 @@ export function runIrtPipeline(
         noUrut: meta.hdr.noUrut,
         noSubtes: meta.noSubtes,
         itemId: meta.hdr.itemId,
-        kategori: meta.kategori,
         subtes: subKey,
+        kategori: meta.kategori,
         jenisSoal: meta.jenisSoal,
         materi: meta.materi,
         subMateri: meta.subMateri,
@@ -698,33 +697,38 @@ export function runIrtPipeline(
     const depokInfo = matchedByRawIdx.get(i);
     const subObj = {} as Record<SubtestKey, StudentSubtestResult>;
     let sumScore = 0;
-    const skdRec = isSkd ? lookupSkd(st.accountName, depokInfo?.namaLengkap ?? st.accountName) : undefined;
-    const isRowActive = isSkd ? (activeMask[i] || (skdRec ? skdRec.total > 0 : false)) : activeMask[i];
-
-    const headlineScore = isSkd
-      ? (skdRec ? skdRec.total : subObj.TWK.score + subObj.TIU.score + subObj.TKP.score)
-      : (activeMask[i] ? sumScore / divisor : 0);
-
-    const skdStatus: 'PG' | 'TL' | null = isSkd
-      ? (
-          subObj.TWK.score >= SKD_PASSING_GRADES.TWK &&
-          subObj.TIU.score >= SKD_PASSING_GRADES.TIU &&
-          subObj.TKP.score >= SKD_PASSING_GRADES.TKP
-            ? 'PG'
-            : 'TL'
-        )
-      : null;
     ALL_SUBTESTS.forEach((s) => {
       subObj[s] = studentSubtestMap[s][i];
     });
     populatedSubtests.forEach((s) => {
       sumScore += subObj[s].score;
     });
-    const avgScore = activeMask[i] ? sumScore / divisor : 0;
 
-    const lz = activeMask[i] && vL0Acc[i] > 1e-6 ? (l0Acc[i] - eL0Acc[i]) / Math.sqrt(vL0Acc[i]) : 0;
+    const skdRec = isSkd ? lookupSkd(st.accountName, depokInfo?.namaLengkap ?? st.accountName) : undefined;
+    const isRowActive = isSkd ? activeMask[i] || (skdRec ? skdRec.total > 0 : false) : activeMask[i];
+
+    const headlineScore = isSkd
+      ? skdRec
+        ? skdRec.total
+        : subObj.TWK.score + subObj.TIU.score + subObj.TKP.score
+      : activeMask[i]
+      ? sumScore / divisor
+      : 0;
+
+    const skdStatus: 'PG' | 'TL' | null = isSkd
+      ? subObj.TWK.score >= SKD_PASSING_GRADES.TWK &&
+        subObj.TIU.score >= SKD_PASSING_GRADES.TIU &&
+        subObj.TKP.score >= SKD_PASSING_GRADES.TKP
+        ? 'PG'
+        : 'TL'
+      : null;
+
+    const lz =
+      !isSkd && activeMask[i] && vL0Acc[i] > 1e-6
+        ? (l0Acc[i] - eL0Acc[i]) / Math.sqrt(vL0Acc[i])
+        : 0;
     const pCorr =
-      activeMask[i] && validItemColsGlobal.length > 5
+      !isSkd && activeMask[i] && validItemColsGlobal.length > 5
         ? pearsonCorr(
             validItemColsGlobal.map((v) => st.responses[v.colIndex]),
             globalPAllVec
@@ -733,8 +737,8 @@ export function runIrtPipeline(
 
     return {
       rawIndex: i,
-      accountName: st.accountName,
       idSiswa: depokInfo?.idSiswa ?? '',
+      accountName: st.accountName,
       displayName: depokInfo ? depokInfo.namaLengkap : st.accountName,
       kelas: depokInfo?.kelas || st.cabang || '-',
       cabang: st.cabang,
@@ -744,18 +748,18 @@ export function runIrtPipeline(
       totalSoal: nItems,
       subtests: subObj,
       averageScore: headlineScore,
+      skdStatus,
+      skdFromResultFile: Boolean(skdRec),
       rankAll: null,
       rankDepok: null,
       personFitLz: lz,
       personCorr: pCorr,
-      isAberrant: activeMask[i] && lz < -2.0,
+      isAberrant: !isSkd && activeMask[i] && lz < -2.0,
       responses: st.responses,
-      skdStatus,
-      skdFromResultFile: Boolean(skdRec),
     };
   });
 
-    const sortedAll = studentsOut
+  const sortedAll = studentsOut
     .filter((s) => s.isActive)
     .sort((a, b) => {
       if (isSkd) {
@@ -767,13 +771,17 @@ export function runIrtPipeline(
         return b.subtests.TWK.score - a.subtests.TWK.score;
       }
       return b.averageScore - a.averageScore || b.totalBenar - a.totalBenar;
-    })
+    });
+  sortedAll.forEach((s, idx) => {
+    s.rankAll = idx + 1;
+  });
 
   const sortedDepok = sortedAll.filter((s) => s.isDepok);
   sortedDepok.forEach((s, idx) => {
     s.rankDepok = idx + 1;
   });
 
+  const activeCount = sortedAll.length;
   const topicStats: TopicStat[] = [];
   for (const subKey of activeSubtests) {
     const subItems = itemResults.filter((it) => it.subtes === subKey);
@@ -814,6 +822,8 @@ export function runIrtPipeline(
 
   return {
     examMode: options.examMode,
+    jenisTo: options.jenisTo || options.examMode,
+    examDate: options.examDate || new Date().toISOString().slice(0, 10),
     activeSubtests,
     packageTitle: options.packageTitle || raw.fileName.replace(/\.[^.]+$/, ''),
     totalParticipants: nStudents,
@@ -825,7 +835,5 @@ export function runIrtPipeline(
     students: studentsOut,
     topicStats,
     subtestSummary,
-    jenisTo: options.jenisTo || options.examMode,
-    examDate: options.examDate || new Date().toISOString().slice(0, 10),
   };
 }

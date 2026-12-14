@@ -6,13 +6,13 @@ import {
   ParsedRawDataset,
   RawItemHeader,
   RawStudentRow,
-  SubtestKey,
-  TKA_SUBTEST_ORDER,
-  UTBK_SUBTEST_ORDER,
   SKD_PASSING_GRADES,
   SKD_SUBTEST_ORDER,
   SkdScoreMap,
   SkdScoreRecord,
+  SubtestKey,
+  TKA_SUBTEST_ORDER,
+  UTBK_SUBTEST_ORDER,
 } from './constants';
 
 type SheetRowObj = Record<string, unknown>;
@@ -45,7 +45,8 @@ export function normalizeSubtestKey(raw: unknown, examMode: ExamMode = 'UTBK'): 
     if (s === 'ind' || s.includes('indonesia') || s.includes('indo') || s === 'lbi') return 'IND';
     return null;
   }
-    if (examMode === 'SKD') {
+
+  if (examMode === 'SKD') {
     if (s === 'twk' || s.includes('wawasan kebangsaan') || s.includes('(twk)')) return 'TWK';
     if (s === 'tiu' || s.includes('intelegensi umum') || s.includes('inteligensi umum') || s.includes('(tiu)')) return 'TIU';
     if (s === 'tkp' || s.includes('karakteristik pribadi') || s.includes('(tkp)')) return 'TKP';
@@ -101,7 +102,6 @@ export async function parseRawResponseFile(
     return val.toLowerCase().includes('id') || Number(val) > 100;
   });
 
-  // Coba deteksi subtes dari nama file atau nama sheet (sangat berguna untuk file TKA terpisah per mapel)
   const detectedFromName =
     normalizeSubtestKey(file.name.replace(/\.[^.]+$/, ''), examMode) ??
     normalizeSubtestKey(wb.SheetNames[0], examMode);
@@ -147,7 +147,6 @@ export async function parseRawResponseFile(
 
 /**
  * Parse & Gabungkan Banyak File Raw (1-0) Sekaligus
- * Siswa digabungkan berdasarkan akun (normalisasi); soal dari semua file disusun berurutan.
  */
 export async function parseMultipleRawResponseFiles(
   files: File[],
@@ -165,7 +164,6 @@ export async function parseMultipleRawResponseFiles(
     parsedList.push(await parseRawResponseFile(f, examMode));
   }
 
-  // Gabungkan semua item dengan colIndex & noUrut berurutan
   const mergedItems: RawItemHeader[] = [];
   const fileOffsets: number[] = [];
   let cursor = 0;
@@ -184,7 +182,6 @@ export async function parseMultipleRawResponseFiles(
   }
   const totalMergedItems = mergedItems.length;
 
-  // Gabungkan seluruh siswa berdasarkan normalized account key
   const studentMap = new Map<string, RawStudentRow>();
   parsedList.forEach((ds, fIdx) => {
     const offset = fileOffsets[fIdx];
@@ -209,7 +206,6 @@ export async function parseMultipleRawResponseFiles(
     }
   });
 
-  // Hitung ulang totalBenar gabungan
   const mergedStudents = Array.from(studentMap.values()).map((st) => {
     let sum = 0;
     for (let j = 0; j < st.responses.length; j++) sum += st.responses[j];
@@ -258,14 +254,12 @@ export async function parseMaterialFile(
       if (!subtes) continue;
 
       const noSubtes = Number(norm['no'] ?? norm['nomor'] ?? 0) || 0;
+      const kategori = String(norm['kategori'] ?? norm['kelompok'] ?? '').trim();
       const jenisSoal =
         String(norm['jenis soal'] ?? norm['jenis'] ?? norm['tipe soal'] ?? 'Pilihan Ganda').trim() || 'Pilihan Ganda';
       const materi = String(norm['materi'] ?? '-').trim() || '-';
       const subMateri = String(norm['sub materi'] ?? norm['submateri'] ?? '-').trim() || '-';
       const objektif = String(norm['objektif soal'] ?? norm['objektif'] ?? norm['indikator'] ?? '-').trim() || '-';
-
-            const kategori =
-        String(norm['kategori'] ?? norm['kelompok'] ?? '').trim();
 
       map.set(itemId, {
         itemId,
@@ -310,7 +304,7 @@ export async function parseDepokRosterFile(file: File): Promise<DepokRosterEntry
 }
 
 /**
- * Parse Daftar Siswa Depok dari paste teks
+ * Parse Daftar Siswa Depok dari paste teks (mendukung kolom ID, Nama, Akun, Kelas)
  */
 export function parseDepokRosterText(text: string): DepokRosterEntry[] {
   const lines = text
@@ -371,31 +365,26 @@ function parseRosterMatrix(rows: unknown[][]): DepokRosterEntry[] {
     if (foundAkun >= 0) akunIdx = foundAkun;
     else if (firstRow.length === 1) akunIdx = 0;
     else {
-      // Pilih kolom tersisa pertama yang bukan id dan bukan nama
       const fallback = firstRow.findIndex((_, i) => i !== idIdx && i !== namaIdx && i !== foundKelas);
       akunIdx = fallback >= 0 ? fallback : namaIdx;
     }
 
     kelasIdx = foundKelas;
   } else {
-    // Tanpa header: deteksi otomatis apakah kolom 0 adalah ID (angka/kode pendek tanpa spasi)
     const sampleCol0 = String(rows[0][0] ?? '').trim();
     const looksLikeId = /^[a-z0-9_-]{2,15}$/i.test(sampleCol0) && /\d/.test(sampleCol0);
 
     if (firstRow.length >= 4) {
-      // ID | Nama | Akun | Kelas
       idIdx = 0;
       namaIdx = 1;
       akunIdx = 2;
       kelasIdx = 3;
     } else if (firstRow.length === 3) {
       if (looksLikeId) {
-        // ID | Nama | Akun
         idIdx = 0;
         namaIdx = 1;
         akunIdx = 2;
       } else {
-        // Nama | Akun | Kelas
         idIdx = -1;
         namaIdx = 0;
         akunIdx = 1;
@@ -403,12 +392,10 @@ function parseRosterMatrix(rows: unknown[][]): DepokRosterEntry[] {
       }
     } else if (firstRow.length === 2) {
       if (looksLikeId) {
-        // ID | Nama/Akun
         idIdx = 0;
         namaIdx = 1;
         akunIdx = 1;
       } else {
-        // Nama | Akun
         idIdx = -1;
         namaIdx = 0;
         akunIdx = 1;
@@ -440,6 +427,70 @@ function parseRosterMatrix(rows: unknown[][]): DepokRosterEntry[] {
   return result;
 }
 
+/**
+ * Parse File Hasil SKD (contoh: SKD - TORIN 1 (3).xlsx)
+ * Mengambil skor TWK, TIU, TKP, Total Nilai, dan mengecek Passing Grade (PG / TL).
+ */
+export async function parseSkdScoreFile(file: File): Promise<SkdScoreMap> {
+  const buf = await file.arrayBuffer();
+  const wb = XLSX.read(buf, { type: 'array' });
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  const rows = XLSX.utils.sheet_to_json(ws, { defval: '' }) as SheetRowObj[];
+
+  const map: SkdScoreMap = new Map();
+
+  for (const rawObj of rows) {
+    const norm: Record<string, unknown> = {};
+    const keys: string[] = [];
+    Object.entries(rawObj).forEach(([k, v]) => {
+      const nk = normalizeText(k);
+      norm[nk] = v;
+      keys.push(nk);
+    });
+
+    const nameKey = keys.find((k) => k === 'name' || k === 'nama' || k === 'username' || k === 'akun' || k === 'peserta');
+    if (!nameKey) continue;
+    const name = String(norm[nameKey] ?? '').trim();
+    if (!name) continue;
+
+    const cabangKey = keys.find((k) => k.includes('cabang') || k.includes('lokasi'));
+    const twkKey = keys.find((k) => k.includes('twk'));
+    const tiuKey = keys.find((k) => k.includes('tiu'));
+    const tkpKey = keys.find((k) => k.includes('tkp'));
+    const totalKey = keys.find((k) => k.includes('total nilai') || k === 'total' || k === 'skor total');
+
+    const twk = twkKey ? Number(norm[twkKey]) || 0 : 0;
+    const tiu = tiuKey ? Number(norm[tiuKey]) || 0 : 0;
+    const tkp = tkpKey ? Number(norm[tkpKey]) || 0 : 0;
+    const total = totalKey && norm[totalKey] !== '' ? Number(norm[totalKey]) || twk + tiu + tkp : twk + tiu + tkp;
+
+    const isPg =
+      twk >= SKD_PASSING_GRADES.TWK &&
+      tiu >= SKD_PASSING_GRADES.TIU &&
+      tkp >= SKD_PASSING_GRADES.TKP;
+
+    const rec: SkdScoreRecord = {
+      name,
+      cabang: cabangKey ? String(norm[cabangKey] ?? '-').trim() || '-' : '-',
+      twk,
+      tiu,
+      tkp,
+      total,
+      status: isPg ? 'PG' : 'TL',
+    };
+
+    map.set(normalizeText(name), rec);
+    const alphaKey = normalizeAccountKey(name);
+    if (alphaKey) map.set(alphaKey, rec);
+  }
+
+  if (map.size === 0) {
+    throw new Error('Tidak ditemukan kolom Name / TWK / TIU / TKP pada file Hasil SKD.');
+  }
+
+  return map;
+}
+
 export function parseNumberRanges(rangeStr: string): number[] {
   const nums = new Set<number>();
   const parts = String(rangeStr ?? '')
@@ -463,7 +514,7 @@ export function parseNumberRanges(rangeStr: string): number[] {
 }
 
 /**
- * Default pembagian nomor soal (UTBK: 30/20/20/20/30/20/20 = 160 | TKA: 25/30/30 = 85)
+ * Default pembagian nomor soal (UTBK: 160 | TKA: 85 | SKD: 110)
  */
 export function buildDefaultManualRanges(
   totalItems: number,
@@ -471,7 +522,8 @@ export function buildDefaultManualRanges(
 ): Record<SubtestKey, string> {
   const out: Record<SubtestKey, string> = {
     PU: '', PPU: '', PBM: '', PK: '', LBI: '', LBE: '', PM: '',
-    MTK: '', ING: '', IND: '', TWK: '', TIU: '', TKP: '',
+    MTK: '', ING: '', IND: '',
+    TWK: '', TIU: '', TKP: '',
   };
 
   if (examMode === 'TKA') {
@@ -497,7 +549,7 @@ export function buildDefaultManualRanges(
     return out;
   }
 
-    if (examMode === 'SKD') {
+  if (examMode === 'SKD') {
     if (totalItems === 110) {
       out.TWK = '1-30';
       out.TIU = '31-65';
@@ -545,69 +597,4 @@ export function buildDefaultManualRanges(
     }
   });
   return out;
-}
-
-/**
- * Parse File Hasil SKD (contoh: SKD - TORIN 1 (3).xlsx)
- * Mengambil skor TWK, TIU, TKP, Total Nilai, dan mengecek Passing Grade (PG / TL).
- */
-export async function parseSkdScoreFile(file: File): Promise<SkdScoreMap> {
-  const buf = await file.arrayBuffer();
-  const wb = XLSX.read(buf, { type: 'array' });
-  const ws = wb.Sheets[wb.SheetNames[0]];
-  const rows = XLSX.utils.sheet_to_json(ws, { defval: '' }) as SheetRowObj[];
-
-  const map: SkdScoreMap = new Map();
-
-  for (const rawObj of rows) {
-    const norm: Record<string, unknown> = {};
-    const keys: string[] = [];
-    Object.entries(rawObj).forEach(([k, v]) => {
-      const nk = normalizeText(k);
-      norm[nk] = v;
-      keys.push(nk);
-    });
-
-    const nameKey = keys.find((k) => k === 'name' || k === 'nama' || k === 'username' || k === 'akun' || k === 'peserta');
-    if (!nameKey) continue;
-    const name = String(norm[nameKey] ?? '').trim();
-    if (!name) continue;
-
-    const cabangKey = keys.find((k) => k.includes('cabang') || k.includes('lokasi'));
-    const twkKey = keys.find((k) => k.includes('twk'));
-    const tiuKey = keys.find((k) => k.includes('tiu'));
-    const tkpKey = keys.find((k) => k.includes('tkp'));
-    const totalKey = keys.find((k) => k.includes('total nilai') || k === 'total' || k === 'skor total');
-
-    const twk = twkKey ? Number(norm[twkKey]) || 0 : 0;
-    const tiu = tiuKey ? Number(norm[tiuKey]) || 0 : 0;
-    const tkp = tkpKey ? Number(norm[tkpKey]) || 0 : 0;
-    const total = totalKey && norm[totalKey] !== '' ? Number(norm[totalKey]) || (twk + tiu + tkp) : twk + tiu + tkp;
-
-    const isPg =
-      twk >= SKD_PASSING_GRADES.TWK &&
-      tiu >= SKD_PASSING_GRADES.TIU &&
-      tkp >= SKD_PASSING_GRADES.TKP;
-
-    const rec: SkdScoreRecord = {
-      name,
-      cabang: cabangKey ? String(norm[cabangKey] ?? '-').trim() || '-' : '-',
-      twk,
-      tiu,
-      tkp,
-      total,
-      status: isPg ? 'PG' : 'TL',
-    };
-
-    // Simpan dengan 2 kunci (exact lowercase & alphanumeric normalized) agar pencocokan kuat
-    map.set(normalizeText(name), rec);
-    const alphaKey = normalizeAccountKey(name);
-    if (alphaKey) map.set(alphaKey, rec);
-  }
-
-  if (map.size === 0) {
-    throw new Error('Tidak ditemukan kolom Name / TWK / TIU / TKP pada file Hasil SKD.');
-  }
-
-  return map;
 }
